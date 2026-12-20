@@ -24,7 +24,7 @@ pnpm typecheck
 step "Build frontend (pnpm build)"
 pnpm build
 
-step "Frontend unit tests (pnpm test)"
+step "Unit tests: root, server, shared, web (pnpm test)"
 pnpm test
 
 step "Check Rust formatting"
