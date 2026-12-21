@@ -97,7 +97,8 @@ describe("applyCachedTheme", () => {
 describe("applyTheme", () => {
   it("paints and caches an explicit setting without watching the OS", async () => {
     const { applyTheme } = await loadTheme();
-    const { dataset, storage } = stubDom();
+    const storage = new Map<string, string>();
+    const { dataset } = stubDom(storage);
     const matchMedia = vi.fn();
     vi.stubGlobal("window", { matchMedia });
 
