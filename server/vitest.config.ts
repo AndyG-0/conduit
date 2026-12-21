@@ -5,11 +5,13 @@ export default defineConfig({
     include: ["test/**/*.{test,spec}.ts"],
     // `pnpm test` (root) runs this suite and writes
     // coverage/cobertura-coverage.xml for the coverage gate. Coverage is
-    // measured over the files the tests load (Vitest's default), so a src
-    // file with no tests at all does not count against the total.
+    // measured over every src file (`coverage.include`), not just the ones
+    // the tests load, so a src file with no tests counts as 0% instead of
+    // silently dropping out of the total. Tests live in test/, outside src/.
     coverage: {
       enabled: true,
       provider: "v8",
+      include: ["src/**/*.ts"],
       reporter: ["text-summary", "cobertura"],
       reportsDirectory: "coverage",
     },

@@ -39,3 +39,108 @@ describe("resolveTheme", () => {
     expect(resolveTheme("system")).toBe("light");
   });
 });
+
+/** Stubs `document.documentElement.dataset` and `localStorage` (neither
+ * exists in the `node` environment) and returns them for assertions. */
+function stubDom(storage: Map<string, string> | "throws" = new Map()) {
+  const dataset: Record<string, string> = {};
+  vi.stubGlobal("document", { documentElement: { dataset } });
+  vi.stubGlobal(
+    "localStorage",
+    storage === "throws"
+      ? {
+          getItem: () => {
+            throw new Error("unavailable");
+          },
+          setItem: () => {
+            throw new Error("quota");
+          },
+        }
+      : {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => storage.set(key, value),
+        },
+  );
+  return { dataset, storage };
+}
+
+/** A fresh copy of the module, since `applyTheme` keeps the active media
+ * query listener in module state. */
+async function loadTheme() {
+  vi.resetModules();
+  return import("./theme.js");
+}
+
+describe("applyCachedTheme", () => {
+  it("paints the cached theme", async () => {
+    const { applyCachedTheme } = await loadTheme();
+    const { dataset } = stubDom(new Map([["conduit-theme-resolved", "light"]]));
+    applyCachedTheme();
+    expect(dataset.theme).toBe("light");
+  });
+
+  it("falls back to dark when nothing valid is cached", async () => {
+    const { applyCachedTheme } = await loadTheme();
+    const { dataset } = stubDom(new Map([["conduit-theme-resolved", "blue"]]));
+    applyCachedTheme();
+    expect(dataset.theme).toBe("dark");
+  });
+
+  it("falls back to dark when localStorage throws", async () => {
+    const { applyCachedTheme } = await loadTheme();
+    const { dataset } = stubDom("throws");
+    applyCachedTheme();
+    expect(dataset.theme).toBe("dark");
+  });
+});
+
+describe("applyTheme", () => {
+  it("paints and caches an explicit setting without watching the OS", async () => {
+    const { applyTheme } = await loadTheme();
+    const { dataset, storage } = stubDom();
+    const matchMedia = vi.fn();
+    vi.stubGlobal("window", { matchMedia });
+
+    applyTheme("light");
+
+    expect(dataset.theme).toBe("light");
+    expect(storage.get("conduit-theme-resolved")).toBe("light");
+    expect(matchMedia).not.toHaveBeenCalled();
+  });
+
+  it("still paints when localStorage throws", async () => {
+    const { applyTheme } = await loadTheme();
+    const { dataset } = stubDom("throws");
+    applyTheme("dark");
+    expect(dataset.theme).toBe("dark");
+  });
+
+  it("follows OS changes for 'system' until another setting is chosen", async () => {
+    const { applyTheme } = await loadTheme();
+    const { dataset } = stubDom();
+    let prefersDark = false;
+    let listener: (() => void) | null = null;
+    const mql = {
+      get matches() {
+        return prefersDark;
+      },
+      addEventListener: vi.fn((_: string, fn: () => void) => {
+        listener = fn;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal("window", { matchMedia: () => mql });
+
+    applyTheme("system");
+    expect(dataset.theme).toBe("light");
+    expect(mql.addEventListener).toHaveBeenCalledWith("change", listener);
+
+    prefersDark = true;
+    listener!();
+    expect(dataset.theme).toBe("dark");
+
+    applyTheme("light");
+    expect(mql.removeEventListener).toHaveBeenCalledWith("change", listener);
+    expect(dataset.theme).toBe("light");
+  });
+});
