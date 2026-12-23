@@ -24,8 +24,10 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
+    "jsdom": "^31.3.0",
     "prettier": "^3.9.8",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.70.1",
