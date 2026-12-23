@@ -13,7 +13,7 @@ node_modules/
 dist/
 build/
 .vite/
-# Vitest coverage reports (server/coverage/, shared/coverage/)
+# Vitest coverage reports (server/coverage/, shared/coverage/, web/coverage/)
 coverage/
 
 # Server runtime state (registry.json, secrets.json) — never commit these
