@@ -28,6 +28,33 @@ pub const REFRESH_SHORTCUT: &str = "CmdOrCtrl+Shift+R";
 /// Toggles picture-in-picture for the active tile.
 pub const TOGGLE_PIP_SHORTCUT: &str = "CmdOrCtrl+Shift+P";
 
+/// Every tile-scoped global hotkey, registered and unregistered together.
+const TILE_SHORTCUTS: [&str; 3] = [BACK_TO_GRID_SHORTCUT, REFRESH_SHORTCUT, TOGGLE_PIP_SHORTCUT];
+
+/// What a pressed tile-scoped hotkey should do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TileShortcut {
+    BackToGrid,
+    Refresh,
+    TogglePip,
+}
+
+/// Maps a pressed shortcut to its action, or `None` if it isn't one of
+/// `TILE_SHORTCUTS`.
+fn tile_shortcut_action(shortcut: &Shortcut) -> Option<TileShortcut> {
+    let actions = [
+        (BACK_TO_GRID_SHORTCUT, TileShortcut::BackToGrid),
+        (REFRESH_SHORTCUT, TileShortcut::Refresh),
+        (TOGGLE_PIP_SHORTCUT, TileShortcut::TogglePip),
+    ];
+    for (accelerator, action) in actions {
+        if *shortcut == Shortcut::from_str(accelerator).unwrap() {
+            return Some(action);
+        }
+    }
+    None
+}
+
 /// Registers all tile-scoped global hotkeys under one shared handler. Must
 /// be called only while the Netflix webview is visible: it's a separate
 /// native webview with its own JS context, so a `keydown` listener in the
@@ -37,14 +64,13 @@ pub const TOGGLE_PIP_SHORTCUT: &str = "CmdOrCtrl+Shift+P";
 /// with `unregister` when returning to the grid.
 pub fn register(app: &AppHandle) -> Result<(), String> {
     app.global_shortcut()
-        .on_shortcuts(
-            [BACK_TO_GRID_SHORTCUT, REFRESH_SHORTCUT, TOGGLE_PIP_SHORTCUT],
-            |app, shortcut, event| {
-                if event.state() != ShortcutState::Pressed {
-                    return;
-                }
+        .on_shortcuts(TILE_SHORTCUTS, |app, shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
 
-                if *shortcut == Shortcut::from_str(BACK_TO_GRID_SHORTCUT).unwrap() {
+            match tile_shortcut_action(shortcut) {
+                Some(TileShortcut::BackToGrid) => {
                     // tauri-plugin-global-shortcut invokes this callback while
                     // holding the lock its own `unregister` needs, so calling
                     // `unregister` synchronously here deadlocks the whole app
@@ -80,13 +106,15 @@ pub fn register(app: &AppHandle) -> Result<(), String> {
                             let _ = app.emit("return-to-grid", ());
                         });
                     });
-                } else if *shortcut == Shortcut::from_str(REFRESH_SHORTCUT).unwrap() {
+                }
+                Some(TileShortcut::Refresh) => {
                     // Doesn't create a window, so it can run synchronously
                     // on this thread without the deadlock above.
                     if let Some(webview) = webview::visible_tile_webview(app) {
                         let _ = webview.reload();
                     }
-                } else if *shortcut == Shortcut::from_str(TOGGLE_PIP_SHORTCUT).unwrap() {
+                }
+                Some(TileShortcut::TogglePip) => {
                     // Entering PiP creates a window and a webview, which
                     // deadlocks on Windows if done synchronously on this
                     // thread (wry issue #583) — same thread-hop
@@ -100,8 +128,9 @@ pub fn register(app: &AppHandle) -> Result<(), String> {
                         });
                     });
                 }
-            },
-        )
+                None => {}
+            }
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -109,6 +138,64 @@ pub fn register(app: &AppHandle) -> Result<(), String> {
 /// aren't currently registered.
 pub fn unregister(app: &AppHandle) -> Result<(), String> {
     app.global_shortcut()
-        .unregister_multiple([BACK_TO_GRID_SHORTCUT, REFRESH_SHORTCUT, TOGGLE_PIP_SHORTCUT])
+        .unregister_multiple(TILE_SHORTCUTS)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(accelerator: &str) -> Shortcut {
+        Shortcut::from_str(accelerator)
+            .unwrap_or_else(|e| panic!("{accelerator:?} should parse: {e:?}"))
+    }
+
+    #[test]
+    fn every_tile_shortcut_parses() {
+        for accelerator in TILE_SHORTCUTS {
+            parse(accelerator);
+        }
+    }
+
+    #[test]
+    fn tile_shortcuts_are_distinct() {
+        for (i, a) in TILE_SHORTCUTS.iter().enumerate() {
+            for b in &TILE_SHORTCUTS[i + 1..] {
+                assert_ne!(parse(a), parse(b), "{a} and {b} collide");
+            }
+        }
+    }
+
+    #[test]
+    fn each_shortcut_maps_to_its_action() {
+        assert_eq!(
+            tile_shortcut_action(&parse(BACK_TO_GRID_SHORTCUT)),
+            Some(TileShortcut::BackToGrid)
+        );
+        assert_eq!(
+            tile_shortcut_action(&parse(REFRESH_SHORTCUT)),
+            Some(TileShortcut::Refresh)
+        );
+        assert_eq!(
+            tile_shortcut_action(&parse(TOGGLE_PIP_SHORTCUT)),
+            Some(TileShortcut::TogglePip)
+        );
+    }
+
+    #[test]
+    fn unrelated_shortcuts_map_to_nothing() {
+        // Plain Cmd+R is deliberately *not* a global hotkey (see
+        // `REFRESH_SHORTCUT`), and neither is the menu-only Cmd+Enter.
+        assert_eq!(tile_shortcut_action(&parse("CmdOrCtrl+R")), None);
+        assert_eq!(tile_shortcut_action(&parse("CmdOrCtrl+Enter")), None);
+    }
+
+    /// Windows reserves Ctrl+Shift+Escape for Task Manager, so
+    /// `RegisterHotKey` can never claim it.
+    #[cfg(windows)]
+    #[test]
+    fn back_to_grid_avoids_task_manager_combo_on_windows() {
+        assert_ne!(parse(BACK_TO_GRID_SHORTCUT), parse("Ctrl+Shift+Escape"));
+    }
 }
