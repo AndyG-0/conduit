@@ -31,7 +31,22 @@ export default defineConfig(() => ({
   // their own tsconfig/module resolution and their own `pnpm test`, and
   // only pass here by accident (e.g. depending on @conduit/shared already
   // being built). Scope this project's own `pnpm test` to its own tests.
+  //
+  // The views query the DOM at import time, so tests run in jsdom; Tauri's
+  // IPC is faked with `@tauri-apps/api/mocks` (see src/test/harness.ts).
+  // Coverage counts every src file (`coverage.include`), not just the ones
+  // the tests load, so an untested view shows up as 0% instead of silently
+  // dropping out of the total.
   test: {
     include: ["src/**/*.{test,spec}.ts"],
+    environment: "jsdom",
+    coverage: {
+      enabled: true,
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      exclude: ["src/**/*.{test,spec}.ts", "src/test/**", "src/**/*.d.ts"],
+      reporter: ["text-summary", "cobertura"],
+      reportsDirectory: "coverage",
+    },
   },
 }));
