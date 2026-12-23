@@ -48,6 +48,56 @@ const HOME_ACCELERATOR: &str = "CmdOrCtrl+Shift+H";
 #[cfg(debug_assertions)]
 const TOGGLE_DEVTOOLS_ACCELERATOR: &str = "CmdOrCtrl+Alt+I";
 
+/// IDs of Conduit's own (non-predefined) menu items, shared by `install`'s
+/// item construction and `menu_action`'s event dispatch.
+mod ids {
+    pub const TOGGLE_FULLSCREEN: &str = "toggle_fullscreen";
+    pub const REFRESH: &str = "refresh";
+    pub const TOGGLE_PIP: &str = "toggle_pip";
+    pub const BACK: &str = "back";
+    pub const FORWARD: &str = "forward";
+    pub const HOME: &str = "home";
+    pub const SITE_HOME: &str = "site_home";
+    pub const OPEN_HELP: &str = "open_help";
+    #[cfg(debug_assertions)]
+    pub const TOGGLE_DEVTOOLS: &str = "toggle_devtools";
+}
+
+/// What clicking (or hitting the accelerator of) one of Conduit's own menu
+/// items does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuAction {
+    ToggleFullscreen,
+    Refresh,
+    TogglePip,
+    Back,
+    Forward,
+    Home,
+    SiteHome,
+    OpenHelp,
+    #[cfg(debug_assertions)]
+    ToggleDevtools,
+}
+
+/// Maps a menu event's item ID to its action. `None` for predefined items
+/// (Undo, Quit, …), which the OS handles itself, and — in release builds —
+/// for `toggle_devtools`, which only exists in debug builds.
+fn menu_action(id: &str) -> Option<MenuAction> {
+    match id {
+        ids::TOGGLE_FULLSCREEN => Some(MenuAction::ToggleFullscreen),
+        ids::REFRESH => Some(MenuAction::Refresh),
+        ids::TOGGLE_PIP => Some(MenuAction::TogglePip),
+        ids::BACK => Some(MenuAction::Back),
+        ids::FORWARD => Some(MenuAction::Forward),
+        ids::HOME => Some(MenuAction::Home),
+        ids::SITE_HOME => Some(MenuAction::SiteHome),
+        ids::OPEN_HELP => Some(MenuAction::OpenHelp),
+        #[cfg(debug_assertions)]
+        ids::TOGGLE_DEVTOOLS => Some(MenuAction::ToggleDevtools),
+        _ => None,
+    }
+}
+
 /// AppKit automatically inserts its own "Enter Full Screen" item
 /// (Control-Command-F) into the app menu for any window whose
 /// `collectionBehavior` supports fullscreen — which ours must, since
@@ -98,33 +148,44 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
 
-    let open_help_item = MenuItem::with_id(app, "open_help", "Conduit Help", true, None::<&str>)?;
+    let open_help_item =
+        MenuItem::with_id(app, ids::OPEN_HELP, "Conduit Help", true, None::<&str>)?;
 
     let fullscreen_item = MenuItem::with_id(
         app,
-        "toggle_fullscreen",
+        ids::TOGGLE_FULLSCREEN,
         "Toggle Full Screen",
         true,
         Some(FULLSCREEN_ACCELERATOR),
     )?;
-    let refresh_item =
-        MenuItem::with_id(app, "refresh", "Refresh", true, Some(REFRESH_ACCELERATOR))?;
+    let refresh_item = MenuItem::with_id(
+        app,
+        ids::REFRESH,
+        "Refresh",
+        true,
+        Some(REFRESH_ACCELERATOR),
+    )?;
     let pip_item = MenuItem::with_id(
         app,
-        "toggle_pip",
+        ids::TOGGLE_PIP,
         "Picture in Picture",
         true,
         Some(TOGGLE_PIP_ACCELERATOR),
     )?;
-    let back_item = MenuItem::with_id(app, "back", "Back", true, Some(BACK_ACCELERATOR))?;
-    let forward_item =
-        MenuItem::with_id(app, "forward", "Forward", true, Some(FORWARD_ACCELERATOR))?;
-    let home_item = MenuItem::with_id(app, "home", "Home", true, Some(HOME_ACCELERATOR))?;
-    let site_home_item = MenuItem::with_id(app, "site_home", "Site Home", true, None::<&str>)?;
+    let back_item = MenuItem::with_id(app, ids::BACK, "Back", true, Some(BACK_ACCELERATOR))?;
+    let forward_item = MenuItem::with_id(
+        app,
+        ids::FORWARD,
+        "Forward",
+        true,
+        Some(FORWARD_ACCELERATOR),
+    )?;
+    let home_item = MenuItem::with_id(app, ids::HOME, "Home", true, Some(HOME_ACCELERATOR))?;
+    let site_home_item = MenuItem::with_id(app, ids::SITE_HOME, "Site Home", true, None::<&str>)?;
     #[cfg(debug_assertions)]
     let devtools_item = MenuItem::with_id(
         app,
-        "toggle_devtools",
+        ids::TOGGLE_DEVTOOLS,
         "Toggle Developer Tools",
         true,
         Some(TOGGLE_DEVTOOLS_ACCELERATOR),
@@ -248,40 +309,51 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     }
 
     app.on_menu_event(|app, event| {
-        if event.id() == "toggle_fullscreen" {
-            let _ = window::toggle_fullscreen_impl(app);
-        } else if event.id() == "refresh" {
-            let _ = webview::refresh_active_tile(app.clone());
-        } else if event.id() == "toggle_pip" {
-            // Entering PiP creates a window and a webview, which deadlocks on
-            // Windows if done synchronously on this thread (wry issue #583) —
-            // same thread-hop `shortcuts.rs`'s `TOGGLE_PIP_SHORTCUT` handler
-            // uses, applied here too for consistency/defense-in-depth.
-            let app = app.clone();
-            std::thread::spawn(move || {
-                let _ = app.clone().run_on_main_thread(move || {
-                    if let Err(e) = webview::toggle_pip(&app) {
-                        eprintln!("toggle_pip error: {e}");
-                    }
+        let Some(action) = menu_action(&event.id().0) else {
+            return;
+        };
+        match action {
+            MenuAction::ToggleFullscreen => {
+                let _ = window::toggle_fullscreen_impl(app);
+            }
+            MenuAction::Refresh => {
+                let _ = webview::refresh_active_tile(app.clone());
+            }
+            MenuAction::TogglePip => {
+                // Entering PiP creates a window and a webview, which deadlocks on
+                // Windows if done synchronously on this thread (wry issue #583) —
+                // same thread-hop `shortcuts.rs`'s `TOGGLE_PIP_SHORTCUT` handler
+                // uses, applied here too for consistency/defense-in-depth.
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let _ = app.clone().run_on_main_thread(move || {
+                        if let Err(e) = webview::toggle_pip(&app) {
+                            eprintln!("toggle_pip error: {e}");
+                        }
+                    });
                 });
-            });
-        } else if event.id() == "back" {
-            let _ = webview::navigate_active_tile_back(app.clone());
-        } else if event.id() == "forward" {
-            let _ = webview::navigate_active_tile_forward(app.clone());
-        } else if event.id() == "home" {
-            let _ = webview::return_to_grid(app.clone());
-            // Also closes Settings/Help in the launcher page (see the
-            // `return-to-grid` listener in `main.ts`) — `return_to_grid`
-            // itself only knows about tile webviews.
-            let _ = app.emit("return-to-grid", ());
-        } else if event.id() == "site_home" {
-            let _ = webview::navigate_active_tile_home(app.clone());
-        } else if event.id() == "open_help" {
-            let _ = app.emit("open-help", ());
-        } else if cfg!(debug_assertions) && event.id() == "toggle_devtools" {
+            }
+            MenuAction::Back => {
+                let _ = webview::navigate_active_tile_back(app.clone());
+            }
+            MenuAction::Forward => {
+                let _ = webview::navigate_active_tile_forward(app.clone());
+            }
+            MenuAction::Home => {
+                let _ = webview::return_to_grid(app.clone());
+                // Also closes Settings/Help in the launcher page (see the
+                // `return-to-grid` listener in `main.ts`) — `return_to_grid`
+                // itself only knows about tile webviews.
+                let _ = app.emit("return-to-grid", ());
+            }
+            MenuAction::SiteHome => {
+                let _ = webview::navigate_active_tile_home(app.clone());
+            }
+            MenuAction::OpenHelp => {
+                let _ = app.emit("open-help", ());
+            }
             #[cfg(debug_assertions)]
-            {
+            MenuAction::ToggleDevtools => {
                 let target = webview::visible_tile_webview(app).or_else(|| app.get_webview("main"));
                 if let Some(webview) = target {
                     if webview.is_devtools_open() {
@@ -295,4 +367,75 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shortcuts;
+
+    #[test]
+    fn each_custom_item_id_maps_to_its_action() {
+        let expected = [
+            (ids::TOGGLE_FULLSCREEN, MenuAction::ToggleFullscreen),
+            (ids::REFRESH, MenuAction::Refresh),
+            (ids::TOGGLE_PIP, MenuAction::TogglePip),
+            (ids::BACK, MenuAction::Back),
+            (ids::FORWARD, MenuAction::Forward),
+            (ids::HOME, MenuAction::Home),
+            (ids::SITE_HOME, MenuAction::SiteHome),
+            (ids::OPEN_HELP, MenuAction::OpenHelp),
+        ];
+        for (id, action) in expected {
+            assert_eq!(menu_action(id), Some(action), "menu id {id:?}");
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn devtools_item_is_handled_in_debug_builds() {
+        assert_eq!(
+            menu_action(ids::TOGGLE_DEVTOOLS),
+            Some(MenuAction::ToggleDevtools)
+        );
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn devtools_item_is_ignored_in_release_builds() {
+        assert_eq!(menu_action("toggle_devtools"), None);
+    }
+
+    #[test]
+    fn unknown_ids_are_ignored() {
+        assert_eq!(menu_action(""), None);
+        assert_eq!(menu_action("quit"), None);
+        assert_eq!(menu_action("Refresh"), None);
+    }
+
+    /// The Refresh and PiP menu items and their global hotkeys must stay on
+    /// the same key combo, or the two would diverge.
+    #[test]
+    fn menu_accelerators_match_global_shortcuts() {
+        assert_eq!(REFRESH_ACCELERATOR, shortcuts::REFRESH_SHORTCUT);
+        assert_eq!(TOGGLE_PIP_ACCELERATOR, shortcuts::TOGGLE_PIP_SHORTCUT);
+    }
+
+    #[test]
+    fn accelerators_are_distinct() {
+        let accelerators = [
+            FULLSCREEN_ACCELERATOR,
+            REFRESH_ACCELERATOR,
+            TOGGLE_PIP_ACCELERATOR,
+            BACK_ACCELERATOR,
+            FORWARD_ACCELERATOR,
+            HOME_ACCELERATOR,
+            shortcuts::BACK_TO_GRID_SHORTCUT,
+        ];
+        for (i, a) in accelerators.iter().enumerate() {
+            for b in &accelerators[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
 }

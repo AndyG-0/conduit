@@ -51,14 +51,19 @@ pub async fn fetch_aerial_catalog() -> Result<Vec<AerialVideo>, String> {
         .await
         .map_err(|e| e.to_string())?;
 
-    Ok(manifest
+    Ok(videos_from_manifest(manifest))
+}
+
+/// Keeps only the 1080-SDR variant of each catalog entry, in catalog order.
+fn videos_from_manifest(manifest: AerialManifest) -> Vec<AerialVideo> {
+    manifest
         .assets
         .into_iter()
         .map(|entry| AerialVideo {
             name: entry.accessibility_label,
             url: entry.url_1080_sdr,
         })
-        .collect())
+        .collect()
 }
 
 /// The tile id the screensaver hid, if it's currently up. Deliberately
@@ -107,5 +112,79 @@ pub fn exit_screensaver(app: AppHandle, screensaver: tauri::State<ScreensaverSta
     if let Some(webview) = app.get_webview(&label) {
         let _ = webview.show();
         let _ = webview.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Trimmed from the real manifest's shape: extra top-level keys and
+    /// per-asset quality/HDR variants the app ignores.
+    const SAMPLE_MANIFEST: &str = r#"{
+        "version": 1,
+        "assets": [
+            {
+                "id": "A1",
+                "accessibilityLabel": "Hawaii",
+                "url-1080-SDR": "https://example.invalid/hawaii-1080-sdr.mov",
+                "url-1080-HDR": "https://example.invalid/hawaii-1080-hdr.mov",
+                "url-4K-SDR": "https://example.invalid/hawaii-4k-sdr.mov"
+            },
+            {
+                "id": "B2",
+                "accessibilityLabel": "London",
+                "url-1080-SDR": "https://example.invalid/london-1080-sdr.mov"
+            }
+        ]
+    }"#;
+
+    fn parse(json: &str) -> serde_json::Result<AerialManifest> {
+        serde_json::from_str(json)
+    }
+
+    #[test]
+    fn keeps_1080_sdr_url_and_label_in_catalog_order() {
+        let videos = videos_from_manifest(parse(SAMPLE_MANIFEST).unwrap());
+        let pairs: Vec<(&str, &str)> = videos
+            .iter()
+            .map(|v| (v.name.as_str(), v.url.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("Hawaii", "https://example.invalid/hawaii-1080-sdr.mov"),
+                ("London", "https://example.invalid/london-1080-sdr.mov"),
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_catalog_yields_no_videos() {
+        let videos = videos_from_manifest(parse(r#"{"assets": []}"#).unwrap());
+        assert!(videos.is_empty());
+    }
+
+    #[test]
+    fn entry_without_1080_sdr_url_is_a_parse_error() {
+        let json = r#"{"assets": [{"accessibilityLabel": "Hawaii"}]}"#;
+        assert!(parse(json).is_err());
+    }
+
+    /// The frontend's `AerialVideo` type (`src/types.ts`) reads exactly
+    /// `name` and `url`.
+    #[test]
+    fn serializes_with_the_field_names_the_frontend_expects() {
+        let video = AerialVideo {
+            name: "Hawaii".to_string(),
+            url: "https://example.invalid/hawaii.mov".to_string(),
+        };
+        assert_eq!(
+            serde_json::to_value(video).unwrap(),
+            serde_json::json!({
+                "name": "Hawaii",
+                "url": "https://example.invalid/hawaii.mov",
+            })
+        );
     }
 }
