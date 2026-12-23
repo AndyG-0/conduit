@@ -323,5 +323,6 @@ goal, not a launch requirement.
 
 ### Updates & packaging
 
-Tauri's built-in updater, signed releases published via GitHub Releases,
-built for a platform matrix (Windows x64, macOS universal) in CI.
+Releases published via GitHub Releases, built for a platform matrix
+(Windows x64, macOS universal) in CI. No auto-update yet: Tauri's updater
+plugin is the planned route (see `TODO.md` item 11).
