@@ -16,6 +16,10 @@ build/
 # Vitest coverage reports (server/coverage/, shared/coverage/, web/coverage/)
 coverage/
 
+# Playwright output from the preview e2e suite (.preview/e2e)
+/.preview/e2e/test-results/
+/.preview/e2e/playwright-report/
+
 # Server runtime state (registry.json, secrets.json) — never commit these
 /server/data/
 

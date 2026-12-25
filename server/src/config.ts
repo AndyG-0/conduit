@@ -19,4 +19,9 @@ export const WEB_DIST_DIR = path.resolve(
  * a much worse regression than it looks. */
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-export const COOKIE_NAME = "conduit_session";
+/** Browsers keep cookies per host, not per port: two Conduit servers on one
+ * address (e.g. preview copies next to a real install) would overwrite each
+ * other's session and log each other out. `SESSION_COOKIE_NAME` lets each
+ * one use its own. */
+export const COOKIE_NAME =
+  process.env.SESSION_COOKIE_NAME?.trim() || "conduit_session";
