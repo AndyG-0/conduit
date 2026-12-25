@@ -1,0 +1,39 @@
+# Preview stack for claude-queue (demo profile): the PR's own Conduit server image, built from this checkout's
+# Dockerfile and serving the built web app, the same image docker-compose.yml runs. Left out of a throwaway copy on
+# a shared server: Caddy and its local CA (previews are plain http at IP:port), published ports (the runner
+# publishes [expose.*] from preview.toml), host paths (named volume only, deleted on teardown) and .env.
+#
+# Nothing real is contacted: no TMDB key and no Jellyfin keys are set, so the trending/Jellyfin proxies never call
+# out, and the seed's demo tiles point at `.invalid` hosts that never resolve.
+#
+# The runner sets PREVIEW_ID, PREVIEW_PROFILE and PREVIEW_URL_<SERVICE>; no other variables are used.
+# Keep it in step with docker-compose.yml when the server's env vars or health check change.
+
+services:
+  # The image's own HEALTHCHECK polls /api/health. The seed (preview.toml) runs in this container.
+  server:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PREVIEW_PROFILE: ${PREVIEW_PROFILE}
+      # Previews share the server's address with each other (and maybe a real Conduit), and browsers keep cookies
+      # per host, not per port: a per-preview cookie name keeps logging in to one from logging you out of another.
+      SESSION_COOKIE_NAME: conduit_session_${PREVIEW_ID}
+    volumes:
+      - conduit_data:/data
+
+  # The e2e smoke suite (preview.toml `e2e`): only `compose run` starts it, after the seed, never `up`. It drives
+  # the published server address the way a browser on the LAN reaches it.
+  e2e:
+    build:
+      context: e2e
+    profiles: ["e2e"]
+    user: pwuser
+    init: true
+    environment:
+      BASE_URL: ${PREVIEW_URL_SERVER}
+
+volumes:
+  conduit_data:

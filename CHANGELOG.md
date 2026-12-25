@@ -6,6 +6,14 @@ All notable changes to Conduit are documented here. Format follows
 
 ## [Unreleased]
 
+- The self-hosted PWA's Docker image now runs as the unprivileged `node`
+  user, pins its `node:22-alpine` base by digest, and has a `HEALTHCHECK`
+  on the new `GET /api/health` endpoint. **Upgrading an existing install
+  needs a one-time `chown` of the `conduit-data` volume**; see "Updating" in
+  `DEPLOYMENT.md`.
+- New optional `SESSION_COOKIE_NAME` server setting, for several Conduit
+  servers on one hostname.
+
 ## [0.2.1] - 2026-10-10
 
 - The self-hosted PWA's ESPN tile now also opens ESPN's watch page

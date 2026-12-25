@@ -1,0 +1,24 @@
+# Preview contract for claude-queue: how a PR branch is started as a throwaway review copy on the homelab server.
+# The runner builds and starts .preview/compose.yaml, publishes each [expose.*] port on the server, waits for every
+# health_path to answer 2xx, runs `seed` once on the fresh volume, and links the `entry` service from the PR.
+# Check it with claude-queue's scripts/preview-lint.py. See "Preview copies" in CONTRIBUTING.md.
+#
+# Demo profile only: the default streaming tiles plus two made-up ones, no TMDB or Jellyfin keys, nothing real is
+# contacted. There is no live profile (the seed refuses to run without PREVIEW_PROFILE=demo).
+
+entry = "server"
+startup_timeout_s = 420        # a cold build on an N100: pnpm install and the shared/web/server builds
+
+# Sets the demo passphrase and adds the demo tiles through the server's API; changes nothing once a passphrase
+# exists, so what a reviewer did survives a re-run (server/src/preview/seed.ts).
+seed = "server: node dist/preview/seed.js"
+# Smoke tests of the main paths (.preview/e2e): sign-in, add/reorder/remove a tile, settings persist, keyboard grid
+# navigation. Each run makes its own uniquely named tiles and removes them again.
+e2e = "e2e: npx playwright test"
+e2e_timeout_s = 300
+
+login = "Demo data only. Passphrase: conduit-demo"
+
+[expose.server]
+port = 8080
+health_path = "/api/health"

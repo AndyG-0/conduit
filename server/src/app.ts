@@ -41,6 +41,13 @@ export function createApp(dataDir: string = DATA_DIR): Express {
   app.use(cookieParser());
   app.use(express.json());
 
+  // Liveness for the image's HEALTHCHECK and the preview runner. Public and
+  // static on purpose: it says nothing about auth state or stored data, and
+  // reaching it at all means state loaded and the server is serving.
+  app.get("/api/health", (_req, res) => {
+    res.json({ status: "ok" });
+  });
+
   app.use("/api/auth", createAuthRouter(dataDir, secrets));
   app.use(
     "/api/tiles",
