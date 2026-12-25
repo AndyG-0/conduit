@@ -30,6 +30,13 @@ import type { AppTile, Preferences } from "./types";
 
 applyCachedTheme();
 
+// Native e2e builds only (`pnpm build:e2e`, see e2e-native/): lets
+// WebdriverIO run scripts and IPC mocks in this window. MODE is a build-time
+// constant, so every other build drops this import entirely.
+if (import.meta.env.MODE === "e2e") {
+  void import("@wdio/tauri-plugin");
+}
+
 const ARROW_DIRECTIONS: Record<string, Direction> = {
   ArrowUp: "up",
   ArrowDown: "down",

@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:app": "bash scripts/dev.sh",
     "build": "tsc && vite build",
+    "build:e2e": "tsc && vite build --mode e2e",
     "preview": "vite preview",
     "tauri": "tauri",
     "lint": "eslint .",
@@ -17,14 +18,15 @@
   },
   "dependencies": {
     "@conduit/shared": "workspace:*",
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-autostart": "^2.5.1",
     "simple-icons": "^16.32.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "@wdio/tauri-plugin": "^2.0.0",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "jsdom": "^31.3.0",
