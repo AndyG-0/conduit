@@ -69,6 +69,10 @@ before installation works; see below.
 
 ## Updating
 
+> **Upgrading from an image older than the non-root one?** Run the one-time
+> `chown` in the next section first, or the server stops at startup with a
+> `cannot read /data/secrets.json (EACCES)` error.
+
 ```sh
 git pull
 docker compose pull
@@ -86,8 +90,9 @@ the image — rebuilding or pulling a new image doesn't touch it.
 
 The server now runs as the unprivileged `node` user (uid 1000) instead of
 root. A `conduit-data` volume created by an older image holds root-owned
-files the new image can't read or write, and the server fails at startup
-with `EACCES`. Hand the volume to `node` once, before (or right after) the
+files the new image can't read or write, and the server stops at startup
+with an `EACCES` error that names this fix (with `restart: unless-stopped`
+it keeps restarting until then; no data is lost or overwritten). Hand the volume to `node` once, before (or right after) the
 first `up -d` on the new image:
 
 ```sh

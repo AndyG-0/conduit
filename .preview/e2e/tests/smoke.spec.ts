@@ -108,11 +108,11 @@ test("tiles reorder with E, an arrow key and Escape, and the order persists", as
   let order = await gridOrder(page);
   expect(order.indexOf(second.id)).toBeLessThan(order.indexOf(first.id));
 
-  const saved = page.waitForResponse(
-    (r) => r.url().endsWith("/api/tiles/reorder") && r.status() === 204,
+  const saved = page.waitForResponse((r) =>
+    r.url().endsWith("/api/tiles/reorder"),
   );
   await page.keyboard.press("Escape");
-  await saved;
+  expect((await saved).status()).toBe(204);
   await expect(page.locator("#grid")).not.toHaveClass(/is-editing/);
 
   await page.reload();
@@ -149,7 +149,7 @@ test("a tile removed from the grid stays removed", async ({ page }) => {
     r.url().endsWith("/api/tiles/reorder"),
   );
   await page.keyboard.press("Escape");
-  await saved;
+  expect((await saved).status()).toBe(204);
 
   await page.reload();
   await expect(tileButton(page, "__settings__")).toBeVisible();
