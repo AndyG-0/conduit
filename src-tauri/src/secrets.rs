@@ -4,7 +4,15 @@ use keyring::Entry;
 /// (the app's bundle id, from `tauri.conf.json`) so they group under one
 /// recognizable name in Keychain Access / Credential Manager and don't
 /// collide with unrelated apps' entries for the same OS account.
-const SERVICE: &str = "dev.conduit.app";
+///
+/// Native e2e builds (the test-only `e2e` feature) use their own service so a
+/// test run neither sees nor touches the developer's real saved keys — the
+/// keychain equivalent of `paths.rs`'s throwaway config dir.
+const SERVICE: &str = if cfg!(feature = "e2e") {
+    "dev.conduit.app.e2e"
+} else {
+    "dev.conduit.app"
+};
 
 /// Every secret Conduit stores (the global TMDB key, a per-tile Jellyfin
 /// key) goes through the OS-native credential store — macOS Keychain,
@@ -85,6 +93,19 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+
+    // Renaming this would orphan every key users have already saved.
+    #[cfg(not(feature = "e2e"))]
+    #[test]
+    fn shipped_builds_keep_the_bundle_id_as_keychain_service() {
+        assert_eq!(SERVICE, "dev.conduit.app");
+    }
+
+    #[cfg(feature = "e2e")]
+    #[test]
+    fn e2e_builds_use_a_separate_keychain_service() {
+        assert_ne!(SERVICE, "dev.conduit.app");
+    }
 
     /// In-memory stand-in for one keychain entry. With `locked` set, every
     /// operation fails the way a locked/denied OS keychain does.
