@@ -4,7 +4,6 @@
 identifier = "launcher"
 description = "All of Conduit's own commands, for the bundled launcher page."
 permissions = [
-  "allow-debug-log",
   "allow-toggle-fullscreen",
   "allow-launch-app",
   "allow-return-to-grid",

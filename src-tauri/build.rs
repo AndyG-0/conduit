@@ -3,7 +3,6 @@
 /// the capabilities (not just remote-origin ones), so a command missing here
 /// has no `allow-*` permission and is rejected for the launcher too.
 const COMMANDS: &[&str] = &[
-    "debug_log",
     "toggle_fullscreen",
     "launch_app",
     "return_to_grid",

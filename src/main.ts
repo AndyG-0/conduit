@@ -399,13 +399,6 @@ interface DragState {
 
 let dragState: DragState | null = null;
 
-// TEMPORARY — see the matching comment in src-tauri/src/lib.rs. Remove once
-// the drag-release bug is diagnosed and fixed.
-// Dev builds only: the command is a no-op in release anyway.
-function dlog(msg: string): void {
-  if (import.meta.env.DEV) void invoke("debug_log", { msg });
-}
-
 function onWindowPointerMove(e: PointerEvent): void {
   if (!dragState || dragState.pointerId !== e.pointerId) return;
   dragState.lastClientX = e.clientX;
@@ -436,13 +429,7 @@ function onWindowPointerMove(e: PointerEvent): void {
 // in progress means the button is no longer down, so it should always end
 // the drag — `mouseup` is included as a redundant fallback in case the
 // webview drops the `pointerup` for that same release entirely.
-function onWindowPointerUp(e: Event): void {
-  dlog(
-    `window ${e.type} received, dragState=${dragState ? "active" : "null"}` +
-      (e instanceof PointerEvent
-        ? ` pointerType=${e.pointerType} pointerId=${e.pointerId}`
-        : ""),
-  );
+function onWindowPointerUp(): void {
   if (dragState) endDrag();
 }
 
@@ -463,7 +450,6 @@ function onWindowPointerUp(e: Event): void {
  * all, so they keep working across the drag no matter how much the DOM
  * underneath the pointer changes. */
 function startDrag(button: HTMLButtonElement, e: PointerEvent): void {
-  dlog(`startDrag pointerId=${e.pointerId} pointerType=${e.pointerType}`);
   const rect = button.getBoundingClientRect();
   const ghost = button.cloneNode(true) as HTMLElement;
   ghost.classList.add("tile-drag-ghost");
@@ -518,7 +504,6 @@ function reconcileDragTarget(clientX: number, clientY: number): void {
 
 function endDrag(): void {
   if (!dragState) return;
-  dlog("endDrag: clearing dragState, removing ghost/listeners");
   window.removeEventListener("pointermove", onWindowPointerMove);
   window.removeEventListener("pointerup", onWindowPointerUp);
   window.removeEventListener("pointercancel", onWindowPointerUp);
@@ -548,10 +533,6 @@ function attachEditGestures(button: HTMLButtonElement, tile: AppTile): void {
   };
 
   button.addEventListener("pointerdown", (e) => {
-    dlog(
-      `tile pointerdown id=${tile.id} button=${e.button} pointerId=${e.pointerId} ` +
-        `pointerType=${e.pointerType} blocked=${e.button !== 0 || !!confirmingDeleteId || !!dragState}`,
-    );
     if (e.button !== 0 || confirmingDeleteId || dragState) return;
     startX = e.clientX;
     startY = e.clientY;
@@ -586,9 +567,6 @@ function attachEditGestures(button: HTMLButtonElement, tile: AppTile): void {
   });
 
   const release = (e: PointerEvent) => {
-    dlog(
-      `tile ${e.type} id=${tile.id} pointerId=${e.pointerId} armed=${armedPointerId === e.pointerId}`,
-    );
     if (armedPointerId !== e.pointerId) return;
     clearHoldTimer();
     armedPointerId = null;

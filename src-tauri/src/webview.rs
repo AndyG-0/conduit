@@ -425,57 +425,6 @@ fn is_gsi_transform_relay(url: &Url) -> bool {
     url.host_str() == Some("accounts.google.com") && url.path() == "/gsi/transform"
 }
 
-/// Appends a line to the `conduit-debug.log` debug file, the same fixed file `lib.rs`'s
-/// `debug_log` command writes to — duplicated here rather than reusing that
-/// command directly because this is called from native Rust code, not via an
-/// `invoke()` from JS. No-ops in release builds: this exists for diagnosing
-/// the popup credential hand-off below, not as a production logging
-/// mechanism, so it stays silent (and writes nothing to disk) once shipped.
-#[cfg(target_os = "macos")]
-fn append_debug_log(msg: &str) {
-    #[cfg(debug_assertions)]
-    {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(crate::debug_log_path())
-        {
-            let _ = writeln!(f, "[rust-debug] {msg}");
-        }
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        let _ = msg;
-    }
-}
-
-/// Replaces any string leaf longer than 20 chars in a `serde_json::Value`
-/// tree with a truncated `first6...last6 (len=N)` placeholder, in place.
-/// Used before logging a captured Google credential so its *shape* (field
-/// names, nesting, roughly how long each token is) is visible for debugging
-/// without writing a usable bearer credential to a local file.
-#[cfg(target_os = "macos")]
-fn truncate_json_strings(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::String(s) if s.len() > 20 => {
-            let start: String = s.chars().take(6).collect();
-            let end: String = s
-                .chars()
-                .rev()
-                .take(6)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            *s = format!("{start}...{end} (len={})", s.len());
-        }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(truncate_json_strings),
-        serde_json::Value::Object(map) => map.values_mut().for_each(truncate_json_strings),
-        _ => {}
-    }
-}
-
 /// An init script injected into every popup webview that fakes `window.opener`
 /// well enough for Google Identity Services' popup relay
 /// (`accounts.google.com/gsi/transform`, see [`is_gsi_transform_relay`]) to
@@ -491,7 +440,7 @@ fn truncate_json_strings(value: &mut serde_json::Value) {
 /// Microsoft, etc.) that might have their own, different expectations of a
 /// real `window.opener`.
 ///
-/// Confirmed live (via [`popup_diagnostic_logging_script`]) that Google's
+/// Confirmed live (via a since-removed console-capture script) that Google's
 /// relay bundle calls `window.opener.postMessage(JSON.stringify({params:
 /// {type: "authResult", ...}}), targetOrigin)`, then `window.close()` once
 /// that succeeds — not `window.opener.gis.provider.relayCredentialResponse`
@@ -550,67 +499,6 @@ fn popup_opener_shim_script() -> &'static str {
 })();"#
 }
 
-/// TEMPORARY (debug builds only): a second init script layered on top of
-/// [`popup_opener_shim_script`] (via a second `initialization_script` call —
-/// WebKit runs same-injection-time user scripts in the order they were
-/// added) that captures console output, uncaught errors, and unhandled
-/// promise rejections into `window.__conduit.logs` for
-/// [`handle_captured_credential`] to dump to the `conduit-debug.log` debug file, and
-/// confirms the opener shim actually stuck. Purely diagnostic — the actual
-/// fix works without this. Remove once the popup hand-off has been reliable
-/// for a while and this stops earning its keep.
-#[cfg(all(target_os = "macos", debug_assertions))]
-fn popup_diagnostic_logging_script() -> &'static str {
-    r#"(() => {
-  window.__conduit = window.__conduit || {};
-  window.__conduit.logs = [];
-  window.__conduit.closeCalled = false;
-  const record = (line) => {
-    try { window.__conduit.logs.push(line); } catch (e) {}
-  };
-  const fmt = (args) => args.map((a) => {
-    try { return typeof a === 'string' ? a : JSON.stringify(a); } catch (e) { return String(a); }
-  }).join(' ');
-  ['log', 'warn', 'error'].forEach((level) => {
-    const native = console[level];
-    console[level] = function (...args) {
-      record('[' + level + '] ' + fmt(args));
-      native.apply(console, args);
-    };
-  });
-  const describeErrorLike = (val) => {
-    if (val instanceof Error) {
-      return (val.name || 'Error') + ': ' + val.message + (val.stack ? '\n' + val.stack : '');
-    }
-    if (typeof val === 'string') return val;
-    try {
-      const json = JSON.stringify(val);
-      if (json && json !== '{}') return json;
-    } catch (e) {}
-    try { return String(val); } catch (e) { return '(unstringifiable)'; }
-  };
-  window.addEventListener('error', (event) => {
-    const detail = event.error ? describeErrorLike(event.error) : event.message;
-    record('[uncaught-error] ' + detail + ' @ ' + event.filename + ':' + event.lineno + ':' + event.colno);
-  });
-  window.addEventListener('unhandledrejection', (event) => {
-    record('[unhandled-rejection] ' + describeErrorLike(event.reason));
-  });
-  record('[conduit] diagnostic script loaded at ' + document.location.href);
-  console.log('[conduit] window.opener shim stuck: ' + !!(window.opener && typeof window.opener.postMessage === 'function'));
-  try {
-    const nativeClose = window.close.bind(window);
-    window.close = function (...args) {
-      window.__conduit.closeCalled = true;
-      console.log('[conduit] window.close() called by page script');
-      return nativeClose(...args);
-    };
-  } catch (e) {
-    record('[conduit] failed to wrap window.close: ' + String(e));
-  }
-})();"#
-}
-
 /// Parses the JSON string `eval_with_callback` handed back for
 /// `window.__conduit` (see [`popup_opener_shim_script`]) and, if the fake
 /// opener caught a hand-off, relays it onto the *opener* tile's own webview
@@ -628,40 +516,17 @@ fn popup_diagnostic_logging_script() -> &'static str {
 /// - `credential` (unconfirmed fallback, never actually observed): calls
 ///   `window.gis.provider.relayCredentialResponse` on the opener's page, in
 ///   case some other relay path uses that hook instead of `postMessage`.
-///
-/// In debug builds, also logs the captured console output and a truncated
-/// view of any payload to the `conduit-debug.log` debug file (via [`append_debug_log`],
-/// a no-op in release).
 #[cfg(target_os = "macos")]
 fn handle_captured_credential(app: &AppHandle, tile_id: &str, eval_result: &str) {
-    let inner_json: serde_json::Value = match serde_json::from_str(eval_result) {
-        Ok(v) => v,
-        Err(e) => {
-            append_debug_log(&format!(
-                "[popup:{tile_id}] credential capture: failed to parse eval_with_callback result: {e} (raw: {eval_result})"
-            ));
-            return;
-        }
-    };
-    let Some(inner_str) = inner_json.as_str() else {
-        append_debug_log(&format!(
-            "[popup:{tile_id}] credential capture: eval_with_callback result wasn't a JSON string: {inner_json}"
-        ));
+    let Ok(inner_json) = serde_json::from_str::<serde_json::Value>(eval_result) else {
         return;
     };
-    let mut captured: serde_json::Value = match serde_json::from_str(inner_str) {
-        Ok(v) => v,
-        Err(e) => {
-            append_debug_log(&format!(
-                "[popup:{tile_id}] credential capture: failed to parse window.__conduit JSON: {e} (raw: {inner_str})"
-            ));
-            return;
-        }
+    let Some(inner_str) = inner_json.as_str() else {
+        return;
     };
-
-    if let Some(logs) = captured.get("logs") {
-        append_debug_log(&format!("[popup:{tile_id}] captured console: {logs}"));
-    }
+    let Ok(mut captured) = serde_json::from_str::<serde_json::Value>(inner_str) else {
+        return;
+    };
 
     let credential = captured
         .get_mut("credential")
@@ -673,25 +538,14 @@ fn handle_captured_credential(app: &AppHandle, tile_id: &str, eval_result: &str)
         .cloned();
 
     if credential.is_none() && post_message_payload.is_none() {
-        append_debug_log(&format!(
-            "[popup:{tile_id}] no credential or postMessage payload captured — the relay flow never reached window.opener, or the window.opener shim didn't stick"
-        ));
         return;
     }
 
     let Some(opener) = app.get_webview(tile_id) else {
-        append_debug_log(&format!(
-            "[popup:{tile_id}] captured a credential/message but the opener tile webview is gone, can't relay it"
-        ));
         return;
     };
 
     if let Some(credential) = credential {
-        let mut truncated = credential.clone();
-        truncate_json_strings(&mut truncated);
-        append_debug_log(&format!(
-            "[popup:{tile_id}] captured credential shape: {truncated}"
-        ));
         let relay_script = format!(
             r#"try {{
   if (window.gis && window.gis.provider && window.gis.provider.relayCredentialResponse) {{
@@ -704,19 +558,10 @@ fn handle_captured_credential(app: &AppHandle, tile_id: &str, eval_result: &str)
   console.error('[conduit] credential relay threw', String(e));
 }}"#
         );
-        if let Err(e) = opener.eval(&relay_script) {
-            append_debug_log(&format!(
-                "[popup:{tile_id}] failed to eval relay script on opener tile: {e}"
-            ));
-        }
+        let _ = opener.eval(&relay_script);
     }
 
     if let Some(payload) = post_message_payload {
-        let mut truncated = payload.clone();
-        truncate_json_strings(&mut truncated);
-        append_debug_log(&format!(
-            "[popup:{tile_id}] captured opener.postMessage payload: {truncated}"
-        ));
         // Real GSI relay data is always a JSON string (see the doc comment
         // above), so pass it through as the MessageEvent's `data` verbatim
         // rather than round-tripping through serde — this only needs to be
@@ -740,11 +585,7 @@ fn handle_captured_credential(app: &AppHandle, tile_id: &str, eval_result: &str)
   console.error('[conduit] postMessage relay threw', String(e));
 }}"#
         );
-        if let Err(e) = opener.eval(&relay_script) {
-            append_debug_log(&format!(
-                "[popup:{tile_id}] failed to eval postMessage relay script on opener tile: {e}"
-            ));
-        }
+        let _ = opener.eval(&relay_script);
     }
 }
 
@@ -848,10 +689,8 @@ fn handle_new_window(
         if let Some(host) = url.host_str() {
             record_blocked(app, tile_id, host);
         }
-        eprintln!("[popup:{tile_id}] {url} -> BLOCKED");
         return tauri::webview::NewWindowResponse::<tauri::Wry>::Deny;
     }
-    eprintln!("[popup:{tile_id}] {url} -> allowed");
 
     let label = next_popup_label(tile_id);
     let popup_tile_id = tile_id.to_string();
@@ -860,7 +699,7 @@ fn handle_new_window(
     #[cfg(target_os = "macos")]
     let popup_label = label.clone();
     let mut builder =
-        tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.clone()))
+        tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title("Conduit")
             .window_features(features)
             .data_directory(data_dir.to_path_buf())
@@ -886,10 +725,6 @@ fn handle_new_window(
     #[cfg(target_os = "macos")]
     {
         builder = builder.initialization_script(popup_opener_shim_script());
-        #[cfg(debug_assertions)]
-        {
-            builder = builder.initialization_script(popup_diagnostic_logging_script());
-        }
     }
     for script in tile_compat_scripts(user_agent) {
         builder = builder.initialization_script(script);
@@ -905,7 +740,7 @@ fn handle_new_window(
             tauri::webview::NewWindowResponse::Create { window }
         }
         Err(e) => {
-            eprintln!("[popup:{tile_id}] failed to create popup window for {url}: {e}");
+            eprintln!("[popup:{tile_id}] failed to create popup window: {e}");
             tauri::webview::NewWindowResponse::Deny
         }
     }
@@ -987,13 +822,7 @@ fn launch_tile(
         let allowed_domains = effective_allowed_domains(tile, &base_url);
         let user_agent = tile_user_agent(&base_url);
 
-        // TEMPORARY diagnostic logging for the Hulu/Amazon login-rejection
-        // investigation — prints every navigation decision for a tile's
-        // webview to stderr (visible in `pnpm tauri dev`'s terminal) so a
-        // silently-blocked redirect (e.g. a captcha/challenge domain outside
-        // `allowed_domains`) can be told apart from a rejection the site
-        // itself is issuing. Remove once the root cause is confirmed.
-        let log_tile_id = tile.id.clone();
+        let nav_tile_id = tile.id.clone();
         let nav_app = app.clone();
         let popup_tile_id = tile.id.clone();
         let popup_app = app.clone();
@@ -1003,13 +832,9 @@ fn launch_tile(
             .data_directory(data_dir)
             .on_navigation(move |url| {
                 let allowed = domain_allowed(url, &allowed_domains);
-                eprintln!(
-                    "[nav:{log_tile_id}] {url} -> {}",
-                    if allowed { "allowed" } else { "BLOCKED" }
-                );
                 if !allowed {
                     if let Some(host) = url.host_str() {
-                        record_blocked(&nav_app, &log_tile_id, host);
+                        record_blocked(&nav_app, &nav_tile_id, host);
                     }
                 }
                 allowed
@@ -1032,7 +857,6 @@ fn launch_tile(
         }
         if let Some(ua) = user_agent {
             webview_builder = webview_builder.user_agent(ua);
-            eprintln!("[webview:{}] created with UA override: {ua}", tile.id);
         }
         main_window.add_child(webview_builder.auto_resize(), position, size)?
     };
