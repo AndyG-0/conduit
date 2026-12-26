@@ -1,0 +1,84 @@
+name: Native e2e
+
+# Smoke-tests the built desktop app end to end with WebdriverIO and
+# @wdio/tauri-service; see e2e-native/README.md.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "shared/**"
+      - "e2e-native/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/e2e-native.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # Aim is well under 15 minutes with a warm Rust cache; the first run on a
+    # cold cache compiles the whole Tauri tree.
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Git Bash on windows-latest, same as ci.yml.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          # The `e2e` feature build is its own set of artifacts; keep it from
+          # evicting ci.yml's cache.
+          key: e2e-native
+
+      # Resolves src-tauri/Cargo.lock against Cargo.toml before `tauri build`
+      # compares the locked `tauri` version with `@tauri-apps/api`. A no-op
+      # once the committed lockfile is current.
+      - name: Resolve Rust dependencies
+        run: cargo fetch --manifest-path src-tauri/Cargo.toml
+
+      - name: Typecheck the e2e suite
+        run: pnpm -C e2e-native typecheck
+
+      - name: Build the app (debug, e2e feature)
+        run: pnpm -C e2e-native build:app
+
+      - name: Run the native e2e suite
+        run: pnpm -C e2e-native e2e

@@ -62,13 +62,21 @@ script:
 ./scripts/ci.sh                # add --with-install to also run `pnpm install`
 ```
 
-There's no automated macOS end-to-end test today — `tauri-driver` (Tauri's
-WebDriver harness) doesn't support WKWebView. For anything touching the
-grid, settings, navigation, or webview launching, do a manual pass with
-`pnpm dev:app`: grid renders, Settings add/edit/remove persists across a
-restart, arrow keys move focus sensibly, Enter launches a tile, Cmd+Enter
-toggles fullscreen, and the back-to-grid shortcut works from inside a
-launched tile. On Windows, use Ctrl in place of Cmd, and Ctrl+Shift+Backspace for
+The native end-to-end smoke tests in [`e2e-native/`](e2e-native/README.md)
+drive the built app with WebdriverIO on macOS and Windows; CI runs them
+(`.github/workflows/e2e-native.yml`) on PRs touching the app. To run them
+locally:
+
+```sh
+pnpm -C e2e-native build:app   # debug build with the test-only `e2e` feature
+pnpm -C e2e-native e2e
+```
+
+They can't press the OS-global back-to-grid shortcut, play anything in a
+real streaming service or check gamepad input, so for changes there still do
+a manual pass with `pnpm dev:app`: Enter launches a tile, the back-to-grid
+shortcut works from inside a launched tile, Cmd+Enter toggles fullscreen. On
+Windows, use Ctrl in place of Cmd, and Ctrl+Shift+Backspace for
 back-to-grid.
 
 ## Preview copies
