@@ -43,14 +43,14 @@ pub fn run() {
             webview::launch_app,
             webview::return_to_grid,
             webview::refresh_active_tile,
-            webview::toggle_pip_command,
-            webview::report_native_pip_unavailable,
+            webview::pip::toggle_pip_command,
+            webview::pip::report_native_pip_unavailable,
             webview::navigate_active_tile_back,
             webview::navigate_active_tile_forward,
             webview::navigate_active_tile_home,
-            webview::list_blocked_domains,
-            webview::dismiss_blocked_domain,
-            webview::close_tile_popups,
+            webview::policy::list_blocked_domains,
+            webview::policy::dismiss_blocked_domain,
+            webview::popup::close_tile_popups,
             webview::report_tile_activity,
             window::is_fullscreen,
             app_config::list_apps,
@@ -82,7 +82,7 @@ pub fn run() {
 
             menu::install(&app.handle().clone())?;
 
-            // The fallback PiP window (see `webview::enter_pip_fallback`) is
+            // The fallback PiP window (see `webview::pip::enter_pip_fallback`) is
             // a separate top-level window, so closing "main" doesn't close
             // it on its own — do that explicitly rather than leaving it
             // behind as an orphaned window once the rest of the app is gone.
