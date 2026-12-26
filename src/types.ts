@@ -7,8 +7,15 @@ export type {
   ThemeSetting,
   Preferences,
   TrendingBanner,
-  AerialVideo,
 } from "@conduit/shared";
+
+/** One Apple Aerial screensaver video, as `fetch_aerial_catalog` returns it
+ * (see `src-tauri/src/screensaver.rs`). Desktop-only, so it lives here and not
+ * in `@conduit/shared`. */
+export interface AerialVideo {
+  name: string;
+  url: string;
+}
 
 /** A launcher tile as the native backend returns it (see
  * `src-tauri/src/app_config.rs`). On top of the shared fields, desktop tiles
