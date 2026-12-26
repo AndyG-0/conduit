@@ -105,6 +105,34 @@ A fresh install doesn't need this: a new volume starts out owned by `node`.
 The image also has a `HEALTHCHECK` on `GET /api/health`, so
 `docker compose ps` shows the server as `healthy` once it's serving.
 
+## Recovering a corrupt data file
+
+Every save writes a temp file and renames it into place, so a crash or power
+cut mid-save leaves the previous version rather than a half-written file.
+If a file in `/data` is damaged anyway (disk trouble, a hand edit gone
+wrong), the server never treats it as a first run:
+
+- **`registry.json` or `preferences.json`**: the server renames the file to
+  `<name>.corrupt-<timestamp>` in the same volume, logs a warning naming it,
+  and starts with the default tiles / preferences. Your old file is still
+  there to fix and copy back (stop the server first, since it rewrites
+  `registry.json` on every change).
+- **`secrets.json`**: the server **refuses to start** and logs
+  `/data/secrets.json is not valid (…). Refusing to start`. Starting over
+  silently would drop the passphrase and every API key and put the server
+  back on the setup screen, where anyone on your network could choose a new
+  passphrase. With `restart: unless-stopped` it keeps restarting until fixed.
+
+To see the error: `docker compose logs server`. To recover `secrets.json`,
+either restore it from a backup of the `conduit-data` volume, or move it
+aside and start fresh: you then set a new passphrase on first visit and
+re-enter the TMDB and Jellyfin keys in Settings.
+
+```sh
+docker compose run --rm --no-deps --entrypoint mv server /data/secrets.json /data/secrets.json.bad
+docker compose up -d
+```
+
 ## Configuration
 
 ### Compose-level (host ports, image version)

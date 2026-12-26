@@ -4,10 +4,11 @@ import express, { type Express } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { DATA_DIR, WEB_DIST_DIR } from "./config.js";
-import { loadSecrets } from "./lib/secrets.js";
+import { SecretsStore } from "./lib/secrets.js";
 import { Registry } from "./lib/registry.js";
 import { PreferencesStore } from "./lib/preferences.js";
 import { requireAuth } from "./middleware/auth.js";
+import { errorHandler } from "./middleware/errors.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createTilesRouter } from "./routes/tiles.js";
 import { createPreferencesRouter } from "./routes/preferences.js";
@@ -18,7 +19,7 @@ import { createProxyRouter } from "./routes/proxy.js";
  * directly via `supertest` against an isolated `dataDir`.
  */
 export function createApp(dataDir: string = DATA_DIR): Express {
-  const secrets = loadSecrets(dataDir);
+  const secrets = SecretsStore.load(dataDir);
   const registry = Registry.load(dataDir, secrets);
   const preferences = PreferencesStore.load(dataDir, secrets);
 
@@ -48,22 +49,24 @@ export function createApp(dataDir: string = DATA_DIR): Express {
     res.json({ status: "ok" });
   });
 
-  app.use("/api/auth", createAuthRouter(dataDir, secrets));
+  app.use("/api/auth", createAuthRouter(secrets));
   app.use(
     "/api/tiles",
     requireAuth(secrets),
-    createTilesRouter(dataDir, registry, secrets),
+    createTilesRouter(registry, secrets),
   );
   app.use(
     "/api/preferences",
     requireAuth(secrets),
-    createPreferencesRouter(dataDir, preferences, secrets),
+    createPreferencesRouter(preferences, secrets),
   );
   app.use(
     "/api/proxy",
     requireAuth(secrets),
     createProxyRouter(registry, secrets),
   );
+  // Last, after every API router: turns thrown errors into JSON responses.
+  app.use("/api", errorHandler);
 
   if (fs.existsSync(WEB_DIST_DIR)) {
     app.use(express.static(WEB_DIST_DIR));

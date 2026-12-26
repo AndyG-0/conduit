@@ -1,14 +1,14 @@
 import { Router } from "express";
 import type { ThemeSetting } from "@conduit/shared";
-import { PreferencesStore } from "../lib/preferences.js";
-import { saveSecrets, type SecretsFile } from "../lib/secrets.js";
+import { ValidationError } from "../lib/errors.js";
+import type { PreferencesStore } from "../lib/preferences.js";
+import type { SecretsStore } from "../lib/secrets.js";
 
 const VALID_THEMES: ThemeSetting[] = ["light", "dark", "system"];
 
 export function createPreferencesRouter(
-  dataDir: string,
   preferences: PreferencesStore,
-  secrets: SecretsFile,
+  secrets: SecretsStore,
 ): Router {
   const router = Router();
 
@@ -23,20 +23,14 @@ export function createPreferencesRouter(
   router.put("/theme", (req, res) => {
     const theme = req.body?.theme;
     if (!VALID_THEMES.includes(theme)) {
-      res.status(400).json({ error: "invalid theme" });
-      return;
+      throw new ValidationError("invalid theme");
     }
     res.json(preferences.setTheme(theme));
   });
 
   router.put("/tmdb-key", (req, res) => {
     const apiKey = req.body?.apiKey ? String(req.body.apiKey).trim() : "";
-    if (apiKey) {
-      secrets.tmdbApiKey = apiKey;
-    } else {
-      delete secrets.tmdbApiKey;
-    }
-    saveSecrets(dataDir, secrets);
+    secrets.setTmdbKey(apiKey || undefined);
     res.json(preferences.view());
   });
 

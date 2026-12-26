@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{command, AppHandle, Manager, Runtime, State};
 
 use crate::jellyfin::jellyfin_keychain_account;
+use crate::json_store::{self, ReadJson};
 use crate::secrets;
 
 /// A single "app" tile in the launcher grid. `id` doubles as the webview
@@ -268,7 +269,8 @@ fn validate_input(input: &AppTileInput) -> Result<(), String> {
 }
 
 /// The user-editable "channel lineup". Persisted as JSON in the app config
-/// directory; seeded with `default_seed()` on first run.
+/// directory; seeded with `default_seed()` on first run, or after a corrupt
+/// `registry.json` has been moved aside (see `json_store`).
 pub struct Registry {
     tiles: Vec<AppTile>,
 }
@@ -282,24 +284,22 @@ fn registry_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<std::path::Pat
 impl Registry {
     pub fn load<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Self> {
         let path = registry_path(app)?;
-        let (tiles, needs_resave) = match fs::read_to_string(&path) {
-            Ok(contents) => {
-                let mut tiles: Vec<AppTile> =
-                    serde_json::from_str(&contents).unwrap_or_else(|_| default_seed());
+        let (tiles, needs_resave) = match json_store::read_json::<Vec<AppTile>>(&path)? {
+            ReadJson::Parsed {
+                value: mut tiles,
+                raw,
+            } => {
                 let urls_migrated = migrate_seed_urls(&mut tiles);
                 // Same one-time migration as `Preferences::load` for
                 // installs from before secrets moved to the OS keychain:
                 // `registry.json` used to hold each tile's `jellyfin_api_key`
                 // as plaintext.
-                let keys_migrated = migrate_legacy_jellyfin_keys(&contents);
+                let keys_migrated = migrate_legacy_jellyfin_keys(&raw);
                 (tiles, urls_migrated || keys_migrated)
             }
-            Err(_) => {
-                let seed = default_seed();
-                let json = serde_json::to_string_pretty(&seed).expect("seed always serializes");
-                let _ = fs::write(&path, json);
-                (seed, false)
-            }
+            // A first run, or a corrupt file `read_json` has already moved
+            // aside as `registry.json.corrupt-<time>`: start from the seed.
+            ReadJson::Missing | ReadJson::Corrupt => (default_seed(), true),
         };
         let registry = Self { tiles };
         if needs_resave {
@@ -312,7 +312,7 @@ impl Registry {
         let path = registry_path(app)?;
         let json = serde_json::to_string_pretty(&self.tiles)
             .map_err(|e| tauri::Error::Io(std::io::Error::other(e)))?;
-        fs::write(path, json)?;
+        json_store::write_atomic(&path, json.as_bytes())?;
         Ok(())
     }
 
@@ -708,6 +708,29 @@ mod tests {
         let reloaded = Registry::load(app.handle()).unwrap();
         let reloaded_ids: Vec<String> = reloaded.list().into_iter().map(|t| t.id).collect();
         assert_eq!(reloaded_ids, permuted);
+    }
+
+    #[test]
+    fn load_moves_a_corrupt_file_aside_instead_of_overwriting_it() {
+        let _guard = lock_registry_fs();
+        let app = tauri::test::mock_app();
+        let path = registry_path(app.handle()).unwrap();
+        let corrupt = r#"[{"id": "my-tile", "name": "Mine""#;
+        fs::write(&path, corrupt).unwrap();
+
+        let registry = Registry::load(app.handle()).unwrap();
+        assert_eq!(registry.list().len(), default_seed().len());
+
+        let mut found = false;
+        for entry in fs::read_dir(path.parent().unwrap()).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("registry.json.corrupt-") {
+                found |= fs::read_to_string(entry.path()).unwrap() == corrupt;
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        assert!(found, "no backup of the corrupt registry.json");
     }
 
     #[test]

@@ -1,7 +1,8 @@
 import { Router } from "express";
 import type { AppTileInput } from "@conduit/shared";
+import { NotFoundError } from "../lib/errors.js";
 import type { Registry } from "../lib/registry.js";
-import { saveSecrets, type SecretsFile } from "../lib/secrets.js";
+import type { SecretsStore } from "../lib/secrets.js";
 
 function readInput(body: unknown): AppTileInput {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -12,10 +13,11 @@ function readInput(body: unknown): AppTileInput {
   };
 }
 
+/** Errors thrown here (and by `Registry`) become responses in
+ * `middleware/errors.ts`: `ValidationError` is 400, `NotFoundError` 404. */
 export function createTilesRouter(
-  dataDir: string,
   registry: Registry,
-  secrets: SecretsFile,
+  secrets: SecretsStore,
 ): Router {
   const router = Router();
 
@@ -24,59 +26,36 @@ export function createTilesRouter(
   });
 
   router.post("/", (req, res) => {
-    try {
-      const tile = registry.add(readInput(req.body));
-      res.status(201).json(tile);
-    } catch (err) {
-      res.status(400).json({ error: String((err as Error).message) });
-    }
+    const tile = registry.add(readInput(req.body));
+    res.status(201).json(tile);
   });
 
   router.post("/reorder", (req, res) => {
-    try {
-      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
-      registry.reorder(ids);
-      res.status(204).end();
-    } catch (err) {
-      res.status(400).json({ error: String((err as Error).message) });
-    }
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    registry.reorder(ids);
+    res.status(204).end();
   });
 
   router.put("/:id/jellyfin-key", (req, res) => {
     const { id } = req.params;
     if (!registry.get(id)) {
-      res.status(404).json({ error: `no tile with id ${id}` });
-      return;
+      throw new NotFoundError(`no tile with id ${id}`);
     }
     const apiKey = req.body?.apiKey ? String(req.body.apiKey).trim() : "";
-    if (apiKey) {
-      secrets.jellyfin[id] = apiKey;
-    } else {
-      delete secrets.jellyfin[id];
-    }
-    saveSecrets(dataDir, secrets);
+    secrets.setJellyfinKey(id, apiKey || undefined);
     res.status(204).end();
   });
 
   router.put("/:id", (req, res) => {
-    try {
-      const tile = registry.update(req.params.id, readInput(req.body));
-      res.json(tile);
-    } catch (err) {
-      res.status(400).json({ error: String((err as Error).message) });
-    }
+    const tile = registry.update(req.params.id, readInput(req.body));
+    res.json(tile);
   });
 
   router.delete("/:id", (req, res) => {
     const { id } = req.params;
-    try {
-      registry.remove(id);
-      delete secrets.jellyfin[id];
-      saveSecrets(dataDir, secrets);
-      res.status(204).end();
-    } catch (err) {
-      res.status(404).json({ error: String((err as Error).message) });
-    }
+    registry.remove(id);
+    secrets.removeTile(id);
+    res.status(204).end();
   });
 
   return router;

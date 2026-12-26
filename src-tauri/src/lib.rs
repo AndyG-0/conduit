@@ -1,6 +1,7 @@
 mod app_config;
 mod favicon;
 mod jellyfin;
+mod json_store;
 mod menu;
 mod preferences;
 mod screensaver;

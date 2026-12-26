@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Preferences, ThemeSetting } from "@conduit/shared";
-import type { SecretsFile } from "./secrets.js";
+import {
+  moveCorruptFileAside,
+  readJsonFile,
+  writeJsonFileAtomic,
+} from "./json-file.js";
+import type { SecretsStore } from "./secrets.js";
 
 interface StoredPreferences {
   screensaver_enabled: boolean;
@@ -16,16 +21,23 @@ function preferencesPath(dataDir: string): string {
   return path.join(dataDir, "preferences.json");
 }
 
+function parsePreferences(value: unknown): Partial<StoredPreferences> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("expected a JSON object");
+  }
+  return value as Partial<StoredPreferences>;
+}
+
 /** App-wide, non-secret user preferences. TS port of `Preferences` in
  * `src-tauri/src/preferences.rs`. */
 export class PreferencesStore {
   private prefs: StoredPreferences;
   private readonly dataDir: string;
-  private readonly secrets: SecretsFile;
+  private readonly secrets: SecretsStore;
 
   private constructor(
     dataDir: string,
-    secrets: SecretsFile,
+    secrets: SecretsStore,
     prefs: StoredPreferences,
   ) {
     this.dataDir = dataDir;
@@ -33,25 +45,26 @@ export class PreferencesStore {
     this.prefs = prefs;
   }
 
-  static load(dataDir: string, secrets: SecretsFile): PreferencesStore {
+  /** Loads `preferences.json`. A missing file means defaults; a corrupt one
+   * is moved aside as `preferences.json.corrupt-<time>` first. */
+  static load(dataDir: string, secrets: SecretsStore): PreferencesStore {
     fs.mkdirSync(dataDir, { recursive: true });
-    try {
-      const contents = fs.readFileSync(preferencesPath(dataDir), "utf8");
-      const parsed = JSON.parse(contents) as Partial<StoredPreferences>;
+    const filePath = preferencesPath(dataDir);
+    const read = readJsonFile(filePath, parsePreferences);
+    if (read.kind === "ok") {
       return new PreferencesStore(dataDir, secrets, {
-        screensaver_enabled: parsed.screensaver_enabled ?? false,
-        theme: parsed.theme ?? "system",
+        screensaver_enabled: read.value.screensaver_enabled ?? false,
+        theme: read.value.theme ?? "system",
       });
-    } catch {
-      return new PreferencesStore(dataDir, secrets, defaultPreferences());
     }
+    if (read.kind === "corrupt") {
+      moveCorruptFileAside(filePath, read.error);
+    }
+    return new PreferencesStore(dataDir, secrets, defaultPreferences());
   }
 
   private save(): void {
-    fs.writeFileSync(
-      preferencesPath(this.dataDir),
-      JSON.stringify(this.prefs, null, 2),
-    );
+    writeJsonFileAtomic(preferencesPath(this.dataDir), this.prefs);
   }
 
   view(): Preferences {

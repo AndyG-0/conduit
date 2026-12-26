@@ -136,6 +136,67 @@ describe("createApp", () => {
     expect(removed.status).toBe(204);
   });
 
+  it("maps errors to the same status on every tile route", async () => {
+    const app = createApp(dataDir);
+    const agent = request.agent(app);
+    await agent
+      .post("/api/auth/setup")
+      .send({ passphrase: "correct horse battery staple" });
+    const valid = { name: "X", base_url: "https://example.com/" };
+
+    // Unknown id: 404 everywhere (PUT used to answer 400).
+    expect((await agent.put("/api/tiles/nope").send(valid)).status).toBe(404);
+    expect((await agent.delete("/api/tiles/nope")).status).toBe(404);
+    const key = await agent
+      .put("/api/tiles/nope/jellyfin-key")
+      .send({ apiKey: "k" });
+    expect(key.status).toBe(404);
+    expect(key.body).toEqual({ error: "no tile with id nope" });
+
+    // Invalid input: 400, with the reason.
+    const bad = await agent
+      .post("/api/tiles")
+      .send({ name: "", base_url: "https://example.com/" });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toEqual({ error: "name must not be empty" });
+    expect(
+      (await agent.post("/api/tiles/reorder").send({ ids: ["nope"] })).status,
+    ).toBe(400);
+
+    // Malformed JSON is a client error, answered as JSON.
+    const malformed = await agent
+      .post("/api/tiles")
+      .set("content-type", "application/json")
+      .send('{"name": ');
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error).toEqual(expect.any(String));
+  });
+
+  it("deleting a tile removes its Jellyfin key from secrets.json", async () => {
+    const app = createApp(dataDir);
+    const agent = request.agent(app);
+    await agent
+      .post("/api/auth/setup")
+      .send({ passphrase: "correct horse battery staple" });
+    await agent.put("/api/tiles/netflix/jellyfin-key").send({ apiKey: "k" });
+    const secretsPath = path.join(dataDir, "secrets.json");
+    expect(JSON.parse(fs.readFileSync(secretsPath, "utf8")).jellyfin).toEqual({
+      netflix: "k",
+    });
+
+    expect((await agent.delete("/api/tiles/netflix")).status).toBe(204);
+    expect(JSON.parse(fs.readFileSync(secretsPath, "utf8")).jellyfin).toEqual(
+      {},
+    );
+  });
+
+  it("refuses to start on a corrupt secrets.json instead of resetting it", () => {
+    const secretsPath = path.join(dataDir, "secrets.json");
+    fs.writeFileSync(secretsPath, '{"passphraseHash": "ab');
+    expect(() => createApp(dataDir)).toThrow(/Refusing to start/);
+    expect(fs.readFileSync(secretsPath, "utf8")).toBe('{"passphraseHash": "ab');
+  });
+
   it("updates preferences once authenticated", async () => {
     const app = createApp(dataDir);
     const agent = request.agent(app);
