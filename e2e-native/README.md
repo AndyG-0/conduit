@@ -14,15 +14,16 @@ only free option on macOS, which has no WKWebView driver of its own.
 - arrow keys move focus between tiles;
 - Settings' full-screen button enters and leaves fullscreen, and Escape
   closes Settings back to the grid;
-- a tile added through the Settings form opens its webview on Enter, and the
-  app returns to the grid afterwards;
-- a settings change (the screensaver toggle) and the added tile are still
-  there after a restart.
+- a settings change (the screensaver toggle) is saved;
+- a tile added through the Settings form opens its webview on Enter;
+- the settings change and the added tile are still there after a restart.
 
 Not covered: playback inside streaming services (needs real accounts, and
-DRM doesn't work on CI runners), gamepad input, and pressing the OS-global
-back-to-grid shortcut, which WebDriver can't send. The test calls the same
-`return_to_grid` command and event that shortcut's handler does instead.
+DRM doesn't work on CI runners), gamepad input, and returning from a tile to
+the grid. Once a tile's child webview is in the `main` window,
+`tauri-plugin-wdio-webdriver` 2.0.0 can't find that window any more (it
+lists windows with Tauri's `webview_windows()`, which leaves out a window
+holding more than one webview), so the tile test runs last in its launch.
 
 No IPC mocks: nothing these tests do reaches the network. The only page a
 tile opens is one the test serves on `127.0.0.1` (`test/tile-page.ts`).
