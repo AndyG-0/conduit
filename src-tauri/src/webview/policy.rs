@@ -248,9 +248,8 @@ mod tests {
         let app = tauri::test::mock_app();
         app.manage(BlockedDomainsState::default());
         let allowed = domains(&["netflix.com"]);
-        let check = |u: &str| {
-            check_navigation(app.handle(), "netflix", &allowed, &Url::parse(u).unwrap())
-        };
+        let check =
+            |u: &str| check_navigation(app.handle(), "netflix", &allowed, &Url::parse(u).unwrap());
         assert!(check("https://www.netflix.com/browse"));
         assert!(!check("https://ads.example.com/track?token=1"));
         let blocked = app.state::<BlockedDomainsState>();
