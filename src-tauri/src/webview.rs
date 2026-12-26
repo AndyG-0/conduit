@@ -752,6 +752,13 @@ fn tile_bounds(main_window: &Window) -> tauri::Result<(PhysicalPosition<i32>, Ph
     Ok((PhysicalPosition::new(0, 0), main_window.inner_size()?))
 }
 
+/// A tile's `base_url`, parsed. The settings UI only saves valid URLs, so an
+/// error here means a hand-edited `registry.json`; it is returned to the
+/// caller rather than panicking.
+fn tile_base_url(tile: &AppTile) -> tauri::Result<Url> {
+    tile.base_url.parse().map_err(tauri::Error::InvalidUrl)
+}
+
 /// The URL a tile's webview is currently showing, if it has one open
 /// anywhere (main window or floating in picture-in-picture). Used to resume
 /// on the same page when a webview is destroyed and rebuilt across a PiP
@@ -777,6 +784,9 @@ fn launch_tile(
     tile: &AppTile,
     resume_url: Option<Url>,
 ) -> tauri::Result<()> {
+    // Parsed before anything is hidden or closed, so a hand-edited
+    // `registry.json` with a bad URL fails cleanly instead of panicking.
+    let base_url = tile_base_url(tile)?;
     let (position, size) = tile_bounds(main_window)?;
 
     let previous = app.state::<ActiveTileState>().lock().unwrap().clone();
@@ -813,10 +823,6 @@ fn launch_tile(
         webview.show()?;
         webview
     } else {
-        let base_url: Url = tile
-            .base_url
-            .parse()
-            .unwrap_or_else(|e| panic!("tile {} has an invalid base_url: {e}", tile.id));
         let url = resume_url.unwrap_or_else(|| base_url.clone());
         let data_dir = paths::data_dir(app)?.join("partitions").join(&tile.id);
         let allowed_domains = effective_allowed_domains(tile, &base_url);
@@ -1081,6 +1087,9 @@ fn active_tile(app: &AppHandle) -> Option<AppTile> {
 /// from creation, and simply destroying it on exit rather than restoring
 /// its chrome, avoids that bug entirely.
 fn enter_pip_fallback(app: &AppHandle, tile: &AppTile) -> tauri::Result<()> {
+    // Parsed before the tile is closed, so a bad URL can't leave it closed
+    // with an empty "pip" window in its place.
+    let base_url = tile_base_url(tile)?;
     let resume_url = tile_url(app, &tile.id);
     close_tile_window(app, &tile.id);
     *app.state::<ActiveTileState>().lock().unwrap() = None;
@@ -1112,10 +1121,6 @@ fn enter_pip_fallback(app: &AppHandle, tile: &AppTile) -> tauri::Result<()> {
     }
     pip_window.show()?;
 
-    let base_url: Url = tile
-        .base_url
-        .parse()
-        .unwrap_or_else(|e| panic!("tile {} has an invalid base_url: {e}", tile.id));
     let url = resume_url.unwrap_or_else(|| base_url.clone());
     let data_dir = paths::data_dir(app)?.join("partitions").join(&tile.id);
     let allowed_domains = effective_allowed_domains(tile, &base_url);
@@ -1409,6 +1414,20 @@ mod tests {
             allowed_domains: domains(allowed_domains),
             icon_slug: None,
         }
+    }
+
+    #[test]
+    fn an_invalid_base_url_is_an_error_not_a_panic() {
+        let tile = tile_with("not a url", &[]);
+        assert!(matches!(
+            tile_base_url(&tile),
+            Err(tauri::Error::InvalidUrl(_))
+        ));
+        let tile = tile_with("https://www.netflix.com/", &[]);
+        assert_eq!(
+            tile_base_url(&tile).unwrap().as_str(),
+            "https://www.netflix.com/"
+        );
     }
 
     #[test]
