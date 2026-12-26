@@ -3,8 +3,6 @@ import path from "node:path";
 import type { Preferences, ThemeSetting } from "@conduit/shared";
 import type { SecretsFile } from "./secrets.js";
 
-const TMDB_API_KEY_ACCOUNT = "tmdb_api_key";
-
 interface StoredPreferences {
   screensaver_enabled: boolean;
   theme: ThemeSetting;
@@ -75,5 +73,3 @@ export class PreferencesStore {
     return this.view();
   }
 }
-
-export { TMDB_API_KEY_ACCOUNT };

@@ -45,11 +45,6 @@ export interface TrendingBanner {
   backdrop_url: string;
 }
 
-export interface AerialVideo {
-  name: string;
-  url: string;
-}
-
 /** Whether the browser currently holds a valid session cookie. */
 export interface AuthStatus {
   authenticated: boolean;
