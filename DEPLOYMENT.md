@@ -69,6 +69,10 @@ before installation works; see below.
 
 ## Updating
 
+> **Upgrading from an image older than the non-root one?** Run the one-time
+> `chown` in the next section first, or the server stops at startup with a
+> `cannot read /data/secrets.json (EACCES)` error.
+
 ```sh
 git pull
 docker compose pull
@@ -81,6 +85,25 @@ source instead, use `docker compose up -d --build` as before.
 
 Tile/session/secrets data lives in the `conduit-data` volume, independent of
 the image — rebuilding or pulling a new image doesn't touch it.
+
+### One-time step when upgrading from an image that ran as root
+
+The server now runs as the unprivileged `node` user (uid 1000) instead of
+root. A `conduit-data` volume created by an older image holds root-owned
+files the new image can't read or write, and the server stops at startup
+with an `EACCES` error that names this fix (with `restart: unless-stopped`
+it keeps restarting until then; no data is lost or overwritten). Hand the volume to `node` once, before (or right after) the
+first `up -d` on the new image:
+
+```sh
+docker compose run --rm --no-deps --user root --entrypoint chown server -R node:node /data
+docker compose up -d
+```
+
+A fresh install doesn't need this: a new volume starts out owned by `node`.
+
+The image also has a `HEALTHCHECK` on `GET /api/health`, so
+`docker compose ps` shows the server as `healthy` once it's serving.
 
 ## Configuration
 
@@ -110,6 +133,7 @@ Environment variables the server reads (set them via a `.env` file next to
 | `PORT` | `8080` | Port the Node server listens on inside its container |
 | `DATA_DIR` | `/data` | Where `registry.json`/`secrets.json` are stored |
 | `WEB_DIST_DIR` | `/app/web-dist` | Where the built frontend is served from |
+| `SESSION_COOKIE_NAME` | `conduit_session` | Session cookie name; set a different one per server when several Conduit servers share one hostname (browsers keep cookies per host, not per port) |
 
 None of these normally need changing in the Docker deployment — they're
 already set correctly in `Dockerfile`/`docker-compose.yml`. They matter more

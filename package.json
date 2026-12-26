@@ -13,14 +13,13 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && pnpm -r --if-present typecheck",
     "test": "vitest run && pnpm -r --if-present test"
   },
   "dependencies": {
     "@conduit/shared": "workspace:*",
     "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-autostart": "^2.5.1",
-    "simple-icons": "^16.32.0"
+    "@tauri-apps/plugin-autostart": "^2.5.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,11 @@
+{
+  "name": "conduit-preview-e2e",
+  "private": true,
+  "description": "Playwright smoke suite run by claude-queue against a demo preview (see .preview/preview.toml `e2e`).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

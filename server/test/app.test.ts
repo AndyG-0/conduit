@@ -20,6 +20,13 @@ describe("createApp", () => {
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
 
+  it("answers the health check without a session", async () => {
+    const app = createApp(dataDir);
+    const res = await request(app).get("/api/health");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok" });
+  });
+
   it("reports needsSetup before a passphrase is set", async () => {
     const app = createApp(dataDir);
     const res = await request(app).get("/api/auth/status");

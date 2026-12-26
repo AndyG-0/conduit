@@ -1,40 +1,25 @@
-export interface AppTile {
-  id: string;
-  name: string;
-  base_url: string;
+import type {
+  AppTileView as SharedAppTileView,
+  AppTileInput as SharedAppTileInput,
+} from "@conduit/shared";
+
+export type {
+  ThemeSetting,
+  Preferences,
+  TrendingBanner,
+  AerialVideo,
+} from "@conduit/shared";
+
+/** A launcher tile as the native backend returns it (see
+ * `src-tauri/src/app_config.rs`). On top of the shared fields, desktop tiles
+ * carry per-tile domain confinement. `jellyfin_api_key_set` (from
+ * `AppTileView`) says whether a Jellyfin API key is stored in the OS keychain
+ * — the key itself never round-trips to the frontend, see
+ * `jellyfin::set_jellyfin_api_key`. */
+export interface AppTile extends SharedAppTileView {
   allowed_domains: string[];
-  icon_slug: string | null;
-  /** Whether a Jellyfin API key is stored in the OS keychain for this tile
-   * — the key itself never round-trips to the frontend, see
-   * `jellyfin::set_jellyfin_api_key`. */
-  jellyfin_api_key_set: boolean;
 }
 
-export interface AppTileInput {
-  name: string;
-  base_url: string;
+export interface AppTileInput extends SharedAppTileInput {
   allowed_domains: string[];
-  icon_slug: string | null;
-}
-
-export type ThemeSetting = "light" | "dark" | "system";
-
-export interface Preferences {
-  screensaver_enabled: boolean;
-  theme: ThemeSetting;
-  /** Whether a TMDB API key is stored in the OS keychain — see
-   * `preferences::set_tmdb_api_key`. */
-  tmdb_api_key_set: boolean;
-}
-
-/** Trending titles + backdrop art for one tile, fetched from TMDB — see
- * `src/trending.ts`. */
-export interface TrendingBanner {
-  titles: string[];
-  backdrop_url: string;
-}
-
-export interface AerialVideo {
-  name: string;
-  url: string;
 }

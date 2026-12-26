@@ -7,3 +7,6 @@ target
 .git
 .claude
 *.log
+**/coverage
+.env
+.preview

@@ -79,6 +79,34 @@ shortcut works from inside a launched tile, Cmd+Enter toggles fullscreen. On
 Windows, use Ctrl in place of Cmd, and Ctrl+Shift+Backspace for
 back-to-grid.
 
+## Preview copies
+
+The self-hosted PWA (`server/` serving `web/`) has a preview contract in
+`.preview/` for claude-queue, which starts each PR branch as a throwaway
+review copy on the homelab server:
+
+- `preview.toml` says what to start, which port to publish, the health
+  check (`GET /api/health`), the seed and the e2e suite.
+- `compose.yaml` builds the same `Dockerfile` as `docker-compose.yml`,
+  without Caddy, published ports or host paths. Keep the two in step when
+  the server's env vars or health check change.
+- The seed (`server/src/preview/seed.ts`, demo profile only) sets the demo
+  passphrase `conduit-demo` and adds two made-up tiles on `.invalid` hosts.
+  It goes through the running server's API and does nothing once a
+  passphrase exists.
+- `e2e/` is a Playwright smoke suite (sign-in, add/reorder/remove a tile,
+  settings persist, keyboard grid navigation). It runs after every deploy
+  on data that persists, so tests create their own `[e2e] …` tiles, clean
+  them up, and never count tiles. `@playwright/test` and the image tag in
+  `e2e/Dockerfile` are pinned to the same version.
+
+To run the suite against a local server: `pnpm -C web build && pnpm -C
+server build`; in `server/`, start `DATA_DIR=/tmp/conduit-e2e node
+dist/index.js` and, once it's up, run `PREVIEW_PROFILE=demo node
+dist/preview/seed.js`; then in `.preview/e2e`: `npm install && npx
+playwright install chromium && BASE_URL=http://localhost:8080 npx playwright
+test`.
+
 ## Code conventions
 
 - Rust: standard `rustfmt` formatting, `clippy`-clean with `-D warnings`.

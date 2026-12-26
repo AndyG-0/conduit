@@ -1,0 +1,51 @@
+# Dependabot version updates. Security updates are separate and do not need this file.
+# Docs: https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  # pnpm workspace (root, web, server, shared) with one lockfile: pnpm-lock.yaml.
+  # Minor and patch updates arrive as one grouped PR; majors stay separate.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Tauri app in src-tauri/ (Cargo.lock).
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Actions used in .github/workflows/.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Server image base (node:22-alpine pinned by digest in the root Dockerfile).
+  # .preview/e2e/Dockerfile is left out on purpose: the Playwright image is pinned
+  # to 1.63.0 to match the shared image on the preview server.
+  # Node majors are ignored so the image stays on the same major as CI (node-version: 22);
+  # move both together by hand.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major

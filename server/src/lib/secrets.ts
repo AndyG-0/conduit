@@ -56,7 +56,19 @@ export function loadSecrets(dataDir: string): SecretsFile {
       tmdbApiKey: parsed.tmdbApiKey,
       jellyfin: parsed.jellyfin ?? {},
     };
-  } catch {
+  } catch (err) {
+    // A file we're not allowed to read is not a missing one: regenerating
+    // would only fail on the write too. Say what to do instead (the usual
+    // cause is a data volume from the old image, which ran as root).
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EACCES" || code === "EPERM") {
+      throw new Error(
+        `cannot read ${filePath} (${code}): the server runs as uid ${process.getuid?.() ?? "?"} and the data directory belongs to someone else. ` +
+          `Run: docker compose run --rm --no-deps --user root --entrypoint chown server -R node:node /data ` +
+          `(see "Updating" in DEPLOYMENT.md).`,
+        { cause: err },
+      );
+    }
     const fresh = defaultSecrets();
     saveSecrets(dataDir, fresh);
     return fresh;
