@@ -62,7 +62,53 @@ export async function expectFocusOn(id: string): Promise<void> {
 
 export async function openSettings(): Promise<void> {
   await $('#grid [data-tile-id="__settings__"]').click();
-  await $("#settings-close").waitForDisplayed();
+  try {
+    await $("#settings-close").waitForDisplayed();
+  } catch (error) {
+    throw new Error(
+      `${String(error)}\nSettings never rendered: ${await settingsDiagnostics()}`,
+      { cause: error },
+    );
+  }
+}
+
+/** The commands `renderSettings()` (src/settings-view.ts) waits on. */
+const SETTINGS_COMMANDS = [
+  "list_apps",
+  "plugin:autostart|is_enabled",
+  "get_preferences",
+  "is_fullscreen",
+];
+
+/**
+ * What the page and each of Settings' commands report, for the error when
+ * Settings doesn't render: a command that rejects or never answers would
+ * otherwise leave nothing but a timeout on `#settings-close`.
+ */
+async function settingsDiagnostics(): Promise<string> {
+  const page = await browser.execute(() => ({
+    gridHidden: document.querySelector<HTMLElement>("#grid")?.hidden,
+    settingsHidden: document.querySelector<HTMLElement>("#settings")?.hidden,
+    settingsHtmlLength: document.querySelector("#settings")?.innerHTML.length,
+  }));
+  const commands = await browser.tauri.execute(
+    ({ core }, names) =>
+      Promise.all(
+        (names as string[]).map((name) =>
+          Promise.race([
+            core.invoke(name).then(
+              (value) => `${name}: ok ${JSON.stringify(value).slice(0, 80)}`,
+              (err: unknown) => `${name}: rejected ${String(err)}`,
+            ),
+            new Promise<string>((done) =>
+              setTimeout(() => done(`${name}: no answer in 5s`), 5_000),
+            ),
+          ]),
+        ),
+      ),
+    SETTINGS_COMMANDS,
+  );
+  return JSON.stringify({ page, commands });
 }
 
 export async function isFullscreen(): Promise<boolean> {
