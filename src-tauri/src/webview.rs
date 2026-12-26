@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use tauri::{
-    command, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, Webview,
+    command, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, State, Webview,
     WebviewBuilder, WebviewUrl, Window, WindowBuilder, WindowEvent,
 };
 use url::Url;
@@ -25,7 +25,7 @@ pub type ActiveTileState = Mutex<Option<String>>;
 /// a permanent record, and clears naturally on relaunch.
 pub type BlockedDomainsState = Mutex<HashMap<String, BTreeSet<String>>>;
 
-fn record_blocked(app: &AppHandle, tile_id: &str, host: &str) {
+fn record_blocked<R: Runtime>(app: &AppHandle<R>, tile_id: &str, host: &str) {
     app.state::<BlockedDomainsState>()
         .lock()
         .unwrap()
@@ -310,6 +310,36 @@ pub fn domain_allowed(url: &Url, allowed: &[String]) -> bool {
     allowed.iter().any(|d| matches(d))
         || COMMON_SSO_DOMAINS.iter().any(|d| matches(d))
         || COMMON_CAPTCHA_DOMAINS.iter().any(|d| matches(d))
+}
+
+/// `domain_allowed`, plus recording a blocked host for the Settings
+/// "recently blocked" list. The one navigation check every webview a tile
+/// owns (the tile, its PiP copy, its popups) goes through.
+fn check_navigation<R: Runtime>(
+    app: &AppHandle<R>,
+    tile_id: &str,
+    allowed: &[String],
+    url: &Url,
+) -> bool {
+    let ok = domain_allowed(url, allowed);
+    if !ok {
+        if let Some(host) = url.host_str() {
+            record_blocked(app, tile_id, host);
+        }
+    }
+    ok
+}
+
+/// An `on_navigation` handler for one of `tile_id`'s webviews: runs
+/// [`check_navigation`] against `allowed`.
+fn nav_policy(
+    app: &AppHandle,
+    tile_id: &str,
+    allowed: Vec<String>,
+) -> impl Fn(&Url) -> bool + Send + 'static {
+    let app = app.clone();
+    let tile_id = tile_id.to_string();
+    move |url: &Url| check_navigation(&app, &tile_id, &allowed, url)
 }
 
 /// A fresh, process-unique suffix for popup window labels — `tile.id` itself
@@ -685,43 +715,38 @@ fn handle_new_window(
     url: Url,
     features: tauri::webview::NewWindowFeatures,
 ) -> tauri::webview::NewWindowResponse<tauri::Wry> {
-    if !domain_allowed(&url, allowed_domains) {
-        if let Some(host) = url.host_str() {
-            record_blocked(app, tile_id, host);
-        }
+    if !check_navigation(app, tile_id, allowed_domains, &url) {
         return tauri::webview::NewWindowResponse::<tauri::Wry>::Deny;
     }
 
     let label = next_popup_label(tile_id);
+    let policy = nav_policy(app, tile_id, allowed_domains.to_vec());
+    #[cfg(target_os = "macos")]
     let popup_tile_id = tile_id.to_string();
+    #[cfg(target_os = "macos")]
     let popup_app = app.clone();
-    let popup_allowed_domains = allowed_domains.to_vec();
     #[cfg(target_os = "macos")]
     let popup_label = label.clone();
-    let mut builder =
-        tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-            .title("Conduit")
-            .window_features(features)
-            .data_directory(data_dir.to_path_buf())
-            .on_navigation(move |nav_url| {
-                let allowed = domain_allowed(nav_url, &popup_allowed_domains);
-                if !allowed {
-                    if let Some(host) = nav_url.host_str() {
-                        record_blocked(&popup_app, &popup_tile_id, host);
-                    }
-                }
-                // macOS only: see `popup_opener_shim_script` for why Windows
-                // doesn't need (and is broken by) the credential capture.
-                #[cfg(target_os = "macos")]
-                if allowed && is_gsi_transform_relay(nav_url) {
-                    schedule_credential_capture(
-                        popup_app.clone(),
-                        popup_tile_id.clone(),
-                        popup_label.clone(),
-                    );
-                }
-                allowed
-            });
+    let mut builder = tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title("Conduit")
+        .window_features(features)
+        .data_directory(data_dir.to_path_buf())
+        .on_navigation(move |nav_url| {
+            if !policy(nav_url) {
+                return false;
+            }
+            // macOS only: see `popup_opener_shim_script` for why Windows
+            // doesn't need (and is broken by) the credential capture.
+            #[cfg(target_os = "macos")]
+            if is_gsi_transform_relay(nav_url) {
+                schedule_credential_capture(
+                    popup_app.clone(),
+                    popup_tile_id.clone(),
+                    popup_label.clone(),
+                );
+            }
+            true
+        });
     #[cfg(target_os = "macos")]
     {
         builder = builder.initialization_script(popup_opener_shim_script());
@@ -828,23 +853,13 @@ fn launch_tile(
         let allowed_domains = effective_allowed_domains(tile, &base_url);
         let user_agent = tile_user_agent(&base_url);
 
-        let nav_tile_id = tile.id.clone();
-        let nav_app = app.clone();
         let popup_tile_id = tile.id.clone();
         let popup_app = app.clone();
         let popup_allowed_domains = allowed_domains.clone();
         let popup_data_dir = data_dir.clone();
         let mut webview_builder = WebviewBuilder::new(&tile.id, WebviewUrl::External(url))
             .data_directory(data_dir)
-            .on_navigation(move |url| {
-                let allowed = domain_allowed(url, &allowed_domains);
-                if !allowed {
-                    if let Some(host) = url.host_str() {
-                        record_blocked(&nav_app, &nav_tile_id, host);
-                    }
-                }
-                allowed
-            })
+            .on_navigation(nav_policy(app, &tile.id, allowed_domains))
             .on_new_window(move |url, features| {
                 handle_new_window(
                     &popup_app,
@@ -1126,23 +1141,13 @@ fn enter_pip_fallback(app: &AppHandle, tile: &AppTile) -> tauri::Result<()> {
     let allowed_domains = effective_allowed_domains(tile, &base_url);
     let user_agent = tile_user_agent(&base_url);
 
-    let pip_tile_id = tile.id.clone();
-    let nav_app = app.clone();
     let popup_tile_id = tile.id.clone();
     let popup_app = app.clone();
     let popup_allowed_domains = allowed_domains.clone();
     let popup_data_dir = data_dir.clone();
     let mut webview_builder = WebviewBuilder::new(&tile.id, WebviewUrl::External(url))
         .data_directory(data_dir)
-        .on_navigation(move |url| {
-            let allowed = domain_allowed(url, &allowed_domains);
-            if !allowed {
-                if let Some(host) = url.host_str() {
-                    record_blocked(&nav_app, &pip_tile_id, host);
-                }
-            }
-            allowed
-        })
+        .on_navigation(nav_policy(app, &tile.id, allowed_domains))
         .on_new_window(move |url, features| {
             handle_new_window(
                 &popup_app,
@@ -1414,6 +1419,22 @@ mod tests {
             allowed_domains: domains(allowed_domains),
             icon_slug: None,
         }
+    }
+
+    #[test]
+    fn check_navigation_records_only_blocked_hosts() {
+        let app = tauri::test::mock_app();
+        app.manage(BlockedDomainsState::default());
+        let allowed = domains(&["netflix.com"]);
+        let check = |u: &str| {
+            check_navigation(app.handle(), "netflix", &allowed, &Url::parse(u).unwrap())
+        };
+        assert!(check("https://www.netflix.com/browse"));
+        assert!(!check("https://ads.example.com/track?token=1"));
+        let blocked = app.state::<BlockedDomainsState>();
+        let blocked = blocked.lock().unwrap();
+        let hosts: Vec<&str> = blocked["netflix"].iter().map(String::as_str).collect();
+        assert_eq!(hosts, ["ads.example.com"]);
     }
 
     #[test]
