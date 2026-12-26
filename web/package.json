@@ -14,7 +14,7 @@
     "@conduit/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.3.0",
     "typescript": "~6.0.3",
