@@ -185,6 +185,30 @@ test("a settings change persists after a reload", async ({ page }) => {
   }
 });
 
+test("the PWA service worker and its register script are served", async ({
+  page,
+}) => {
+  // The preview is plain http at an IP:port, so the browser won't register
+  // the worker here; check the files the page needs exist instead. The
+  // server falls back to index.html for unknown paths, so a missing file
+  // shows up as HTML, not a 404.
+  await page.goto("/");
+  const src = await page
+    .locator('script[src$="registerSW.js"]')
+    .getAttribute("src");
+  expect(src).not.toBeNull();
+
+  const register = await page.request.get(src!);
+  expect(register.ok()).toBe(true);
+  expect(register.headers()["content-type"]).toContain("javascript");
+  expect(await register.text()).toContain("serviceWorker.register");
+
+  const worker = await page.request.get("/sw.js");
+  expect(worker.ok()).toBe(true);
+  expect(worker.headers()["content-type"]).toContain("javascript");
+  expect(await worker.text()).toContain("precacheAndRoute");
+});
+
 test("arrow keys move focus between grid tiles", async ({ page }) => {
   await openSignedIn(page);
   const firstTile = page.locator("#grid .tile").first();
