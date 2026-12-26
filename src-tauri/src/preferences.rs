@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{command, AppHandle, Runtime, State};
 
+use crate::json_store::{self, ReadJson};
 use crate::{paths, secrets};
 
 /// The OS-keychain account name for the global TMDB key — see
@@ -62,9 +63,8 @@ fn preferences_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<std::path::
 impl Preferences {
     pub fn load<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Self> {
         let path = preferences_path(app)?;
-        let prefs = match fs::read_to_string(&path) {
-            Ok(contents) => {
-                let prefs: Self = serde_json::from_str(&contents).unwrap_or_default();
+        let prefs = match json_store::read_json::<Self>(&path)? {
+            ReadJson::Parsed { value, raw } => {
                 // One-time migration for installs from before secrets moved
                 // to the OS keychain: `preferences.json` used to hold
                 // `tmdb_api_key` as plaintext. If this file still has one,
@@ -73,12 +73,14 @@ impl Preferences {
                 // this save is what actually erases the plaintext copy
                 // rather than leaving it to linger until some other setting
                 // happens to change.
-                if migrate_legacy_tmdb_key(&contents) {
-                    let _ = prefs.save(app);
+                if migrate_legacy_tmdb_key(&raw) {
+                    let _ = value.save(app);
                 }
-                prefs
+                value
             }
-            Err(_) => Self::default(),
+            // A first run, or a corrupt file `read_json` has already moved
+            // aside as `preferences.json.corrupt-<time>`.
+            ReadJson::Missing | ReadJson::Corrupt => Self::default(),
         };
         Ok(prefs)
     }
@@ -87,7 +89,7 @@ impl Preferences {
         let path = preferences_path(app)?;
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| tauri::Error::Io(std::io::Error::other(e)))?;
-        fs::write(path, json)?;
+        json_store::write_atomic(&path, json.as_bytes())?;
         Ok(())
     }
 
@@ -212,5 +214,24 @@ mod tests {
         let reloaded = Preferences::load(&handle).unwrap();
         assert!(reloaded.screensaver_enabled);
         assert_eq!(reloaded.theme, Theme::Light);
+
+        // A file that doesn't parse loads as defaults, but is kept as a
+        // backup instead of being overwritten by the next save.
+        let path = preferences_path(&handle).unwrap();
+        let corrupt = r#"{"screensaver_enabled": true"#;
+        fs::write(&path, corrupt).unwrap();
+        let prefs = Preferences::load(&handle).unwrap();
+        assert!(!prefs.screensaver_enabled);
+        assert!(!path.exists());
+        let mut found = false;
+        for entry in fs::read_dir(path.parent().unwrap()).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("preferences.json.corrupt-") {
+                found |= fs::read_to_string(entry.path()).unwrap() == corrupt;
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        assert!(found, "no backup of the corrupt preferences.json");
     }
 }

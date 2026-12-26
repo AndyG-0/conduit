@@ -1,17 +1,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Registry,
   defaultSeed,
   migrateSeedUrls,
 } from "../../src/lib/registry.js";
-import type { SecretsFile } from "../../src/lib/secrets.js";
+import { NotFoundError, ValidationError } from "../../src/lib/errors.js";
+import { SecretsStore } from "../../src/lib/secrets.js";
 import type { AppTileInput } from "@conduit/shared";
 
-function emptySecrets(): SecretsFile {
-  return { sessionSigningKey: "test", jellyfin: {} };
+function emptySecrets(): SecretsStore {
+  return SecretsStore.load(dataDir);
 }
 
 function input(name: string, base_url: string): AppTileInput {
@@ -25,13 +26,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
 /** Loads a registry with no seed data — mirrors the Rust tests' bare
  * `Registry { tiles: vec![] }` fixture, since `Registry.load` otherwise
  * always seeds a brand-new data dir with `defaultSeed()`. */
-function loadEmpty(secrets: SecretsFile): Registry {
+function loadEmpty(secrets: SecretsStore): Registry {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, "registry.json"), "[]");
   return Registry.load(dataDir, secrets);
@@ -85,6 +87,50 @@ describe("Registry", () => {
     expect(fs.existsSync(path.join(dataDir, "registry.json"))).toBe(true);
   });
 
+  it.each([
+    ["truncated", '[{"id": "mine", "name": "Mine"'],
+    ["the wrong shape", '{"id": "mine"}'],
+  ])(
+    "moves a %s registry.json aside instead of overwriting it",
+    (_label, corrupt) => {
+      const filePath = path.join(dataDir, "registry.json");
+      fs.writeFileSync(filePath, corrupt);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const registry = Registry.load(dataDir, emptySecrets());
+      expect(registry.list().length).toBe(defaultSeed().length);
+
+      const backups = fs
+        .readdirSync(dataDir)
+        .filter((f) => f.startsWith("registry.json.corrupt-"));
+      expect(backups).toHaveLength(1);
+      expect(fs.readFileSync(path.join(dataDir, backups[0]!), "utf8")).toBe(
+        corrupt,
+      );
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining(backups[0]!),
+      );
+      // The fresh seed was written in its place, through the temp file.
+      expect(JSON.parse(fs.readFileSync(filePath, "utf8"))).toEqual(
+        defaultSeed(),
+      );
+      expect(fs.existsSync(`${filePath}.tmp`)).toBe(false);
+    },
+  );
+
+  it("fails instead of re-seeding when registry.json can't be read", () => {
+    const secrets = emptySecrets();
+    const filePath = path.join(dataDir, "registry.json");
+    fs.writeFileSync(filePath, "[]");
+    vi.spyOn(fs, "readFileSync").mockImplementation(() => {
+      throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+    });
+
+    expect(() => Registry.load(dataDir, secrets)).toThrow(/permission denied/);
+    vi.restoreAllMocks();
+    expect(fs.readFileSync(filePath, "utf8")).toBe("[]");
+  });
+
   it("rejects empty required fields", () => {
     const registry = loadEmpty(emptySecrets());
     expect(() => registry.add(input("", "https://example.com/"))).toThrow();
@@ -108,17 +154,25 @@ describe("Registry", () => {
     expect(second.id).toBe("test-2");
   });
 
+  it("rejects invalid input with a ValidationError", () => {
+    const registry = loadEmpty(emptySecrets());
+    expect(() => registry.add(input("", "https://example.com/"))).toThrow(
+      ValidationError,
+    );
+    expect(() => registry.reorder(["nonexistent"])).toThrow(ValidationError);
+  });
+
   it("rejects updating an unknown id", () => {
     const registry = loadEmpty(emptySecrets());
     expect(() =>
       registry.update("nonexistent", input("Name", "https://example.com/")),
-    ).toThrow();
+    ).toThrow(NotFoundError);
   });
 
   it("rejects removing an unknown id and removes a known one", () => {
     const registry = loadEmpty(emptySecrets());
     const tile = registry.add(input("My Service", "https://example.com/"));
-    expect(() => registry.remove("nonexistent")).toThrow();
+    expect(() => registry.remove("nonexistent")).toThrow(NotFoundError);
     expect(() => registry.remove(tile.id)).not.toThrow();
     expect(registry.get(tile.id)).toBeUndefined();
   });
@@ -183,7 +237,7 @@ describe("Registry", () => {
     expect(
       registry.list().find((t) => t.id === tile.id)?.jellyfin_api_key_set,
     ).toBe(false);
-    secrets.jellyfin[tile.id] = "some-key";
+    secrets.setJellyfinKey(tile.id, "some-key");
     expect(
       registry.list().find((t) => t.id === tile.id)?.jellyfin_api_key_set,
     ).toBe(true);

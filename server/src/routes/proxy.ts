@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { Registry } from "../lib/registry.js";
-import type { SecretsFile } from "../lib/secrets.js";
+import type { SecretsStore } from "../lib/secrets.js";
 import { fetchFavicon } from "../lib/favicon.js";
 import { fetchTrendingCatalog } from "../lib/tmdb.js";
 import { fetchJellyfinBanner } from "../lib/jellyfin-banner.js";
@@ -17,7 +17,7 @@ const PROXY_CSP =
  */
 export function createProxyRouter(
   registry: Registry,
-  secrets: SecretsFile,
+  secrets: SecretsStore,
 ): Router {
   const router = Router();
 
@@ -51,11 +51,12 @@ export function createProxyRouter(
   });
 
   router.get("/trending", async (_req, res) => {
-    if (!secrets.tmdbApiKey) {
+    const apiKey = secrets.tmdbApiKey;
+    if (!apiKey) {
       res.json({});
       return;
     }
-    res.json(await fetchTrendingCatalog(secrets.tmdbApiKey));
+    res.json(await fetchTrendingCatalog(apiKey));
   });
 
   router.get("/jellyfin/:tileId", async (req, res) => {
@@ -66,7 +67,7 @@ export function createProxyRouter(
       return;
     }
 
-    const apiKey = secrets.jellyfin[tileId];
+    const apiKey = secrets.jellyfinKey(tileId);
     if (!apiKey) {
       res.json(null);
       return;
