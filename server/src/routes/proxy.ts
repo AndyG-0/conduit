@@ -5,6 +5,9 @@ import { fetchFavicon } from "../lib/favicon.js";
 import { fetchTrendingCatalog } from "../lib/tmdb.js";
 import { fetchJellyfinBanner } from "../lib/jellyfin-banner.js";
 
+const PROXY_CSP =
+  "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox";
+
 /**
  * Proxy endpoints that fetch third-party data server-side so the browser
  * never makes the request directly — either because the target is
@@ -17,6 +20,15 @@ export function createProxyRouter(
   secrets: SecretsFile,
 ): Router {
   const router = Router();
+
+  // Everything under /api/proxy relays third-party data from Conduit's own
+  // origin. The app-wide CSP is off (see app.ts), so pin a locked-down,
+  // sandboxed policy here: if a response is ever opened as a top-level page,
+  // nothing in it can run script or reach the session.
+  router.use((_req, res, next) => {
+    res.setHeader("Content-Security-Policy", PROXY_CSP);
+    next();
+  });
 
   router.get("/favicon", async (req, res) => {
     const tileId = typeof req.query.tileId === "string" ? req.query.tileId : "";
@@ -33,7 +45,8 @@ export function createProxyRouter(
     }
 
     res.setHeader("Cache-Control", "public, max-age=86400");
-    res.type(favicon.contentType || "application/octet-stream");
+    // fetchFavicon only returns allowlisted raster image types.
+    res.type(favicon.contentType);
     res.send(favicon.body);
   });
 
