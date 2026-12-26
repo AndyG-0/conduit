@@ -111,7 +111,7 @@ export function initScreensaver(): void {
   // A tile plays in its own separate native webview, not this page's DOM,
   // so activity inside it (e.g. moving the mouse over a video's own player
   // controls) never reaches the listeners above on its own — Rust relays it
-  // here instead. See `tile_activity_listener_script` in `webview.rs`.
+  // here instead. See `tile_activity_listener_script` in `webview/mod.rs`.
   void listen("tile-activity", onActivity);
   resetIdleTimer();
 }

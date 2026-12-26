@@ -113,7 +113,7 @@ fn migrate_seed_urls(tiles: &mut [AppTile]) -> bool {
 
 /// The curated set of streaming services shipped by default. Real base
 /// URLs and allowed domains as of writing; a user hitting an SSO domain
-/// not covered here (or by `crate::webview::COMMON_SSO_DOMAINS`) can add it
+/// not covered here (or by `crate::webview::policy::COMMON_SSO_DOMAINS`) can add it
 /// through the settings UI.
 pub fn default_seed() -> Vec<AppTile> {
     fn tile(id: &str, name: &str, base_url: &str, domains: &[&str], icon: &str) -> AppTile {
@@ -207,7 +207,7 @@ pub fn default_seed() -> Vec<AppTile> {
             // request was silently blocked like the unrelated ad/tracking
             // pixels alongside it. Same failure shape as the missing
             // reCAPTCHA host that broke Hulu's login (see
-            // `COMMON_CAPTCHA_DOMAINS` in webview.rs). `hbogo.com` is the
+            // `COMMON_CAPTCHA_DOMAINS` in webview/policy.rs). `hbogo.com` is the
             // legacy HBO GO/HBO NOW domain WarnerMedia's identity provider
             // still runs on — the actual sign-in form posts to
             // `auth.hbogo.com` via a SAML redirect, which was being blocked
@@ -247,8 +247,8 @@ pub struct AppTileInput {
     pub base_url: String,
     /// Extra domains a tile's webview may navigate to, *beyond* its own
     /// `base_url` host (always allowed automatically, see
-    /// `crate::webview::effective_allowed_domains`) and the shared SSO
-    /// allowlist (`crate::webview::COMMON_SSO_DOMAINS`). Usually empty — only
+    /// `crate::webview::policy::effective_allowed_domains`) and the shared SSO
+    /// allowlist (`crate::webview::policy::COMMON_SSO_DOMAINS`). Usually empty — only
     /// needed for a tile whose login/playback flow crosses onto another
     /// brand's domain those don't already cover.
     #[serde(default)]

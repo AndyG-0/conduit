@@ -229,7 +229,7 @@ pub fn refresh_active_tile(app: AppHandle) -> Result<(), String> {
 /// against the installed tauri crate), so this evaluates the same
 /// `history.back()`/`history.forward()` a browser's own back button would
 /// run, in-page — the same eval-injection approach `NATIVE_PIP_TOGGLE_SCRIPT`
-/// already uses elsewhere in this file. No-op if no tile is active.
+/// already uses in `pip.rs`. No-op if no tile is active.
 #[command]
 pub fn navigate_active_tile_back(app: AppHandle) -> Result<(), String> {
     if let Some(webview) = visible_tile_webview(&app) {

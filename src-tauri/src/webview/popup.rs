@@ -319,8 +319,8 @@ fn close_popups_for_tile(app: &AppHandle, tile_id: &str) {
 /// navigation does.
 ///
 /// Applies the exact same allowlist (`domain_allowed`) used for in-place
-/// navigation: a disallowed target is recorded via `record_blocked` just like
-/// `on_navigation` does, closing that gap; an allowed target gets a real
+/// navigation, through the same `check_navigation`, so a disallowed target is
+/// recorded just like a blocked `on_navigation` is, closing that gap; an allowed target gets a real
 /// popup window, sharing the tile's own data-directory partition and (macOS)
 /// user-agent override so it behaves like an extension of the tile's own
 /// webview rather than an isolated browser profile. `window_features(features)`
