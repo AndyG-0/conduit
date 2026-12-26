@@ -3,6 +3,7 @@ mod favicon;
 mod jellyfin;
 mod json_store;
 mod menu;
+mod paths;
 mod preferences;
 mod screensaver;
 mod secrets;
@@ -60,7 +61,18 @@ pub(crate) fn debug_log_path() -> std::path::PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Test-only, for the native e2e suite in `e2e-native/`: lets WebdriverIO
+    // drive the app through an embedded WebDriver server (started only when
+    // `TAURI_WEBDRIVER_PORT` is set) and run scripts/mocks over IPC. The
+    // `e2e` feature is never enabled for a shipped build.
+    #[cfg(feature = "e2e")]
+    let builder = builder
+        .plugin(tauri_plugin_wdio::init())
+        .plugin(tauri_plugin_wdio_webdriver::init());
+
+    builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,

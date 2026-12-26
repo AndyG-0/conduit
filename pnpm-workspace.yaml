@@ -3,5 +3,10 @@ packages:
   - "web"
   - "server"
   - "shared"
+  - "e2e-native"
 allowBuilds:
   esbuild: true
+  # webdriverio's optional browser-driver downloads; e2e-native uses the
+  # driver embedded in the app instead, so skip fetching them.
+  edgedriver: false
+  geckodriver: false

@@ -8,7 +8,7 @@ use tauri::{
 use url::Url;
 
 use crate::app_config::{AppTile, RegistryState};
-use crate::shortcuts;
+use crate::{paths, shortcuts};
 
 /// The label of the tile currently shown in the main window, if any. A child
 /// `Webview` has no OS-reported visibility of its own the way a top-level
@@ -983,7 +983,7 @@ fn launch_tile(
             .parse()
             .unwrap_or_else(|e| panic!("tile {} has an invalid base_url: {e}", tile.id));
         let url = resume_url.unwrap_or_else(|| base_url.clone());
-        let data_dir = app.path().app_data_dir()?.join("partitions").join(&tile.id);
+        let data_dir = paths::data_dir(app)?.join("partitions").join(&tile.id);
         let allowed_domains = effective_allowed_domains(tile, &base_url);
         let user_agent = tile_user_agent(&base_url);
 
@@ -1293,7 +1293,7 @@ fn enter_pip_fallback(app: &AppHandle, tile: &AppTile) -> tauri::Result<()> {
         .parse()
         .unwrap_or_else(|e| panic!("tile {} has an invalid base_url: {e}", tile.id));
     let url = resume_url.unwrap_or_else(|| base_url.clone());
-    let data_dir = app.path().app_data_dir()?.join("partitions").join(&tile.id);
+    let data_dir = paths::data_dir(app)?.join("partitions").join(&tile.id);
     let allowed_domains = effective_allowed_domains(tile, &base_url);
     let user_agent = tile_user_agent(&base_url);
 
@@ -1609,7 +1609,7 @@ mod tests {
         let matches = |u: &str| {
             let url = Url::parse(u).unwrap();
             urls.iter().any(|p| {
-                p.parse::<tauri::utils::acl::RemoteUrlPattern>()
+                p.parse::<tauri::utils::url::UrlPattern>()
                     .unwrap()
                     .test(&url)
             })

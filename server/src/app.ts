@@ -32,10 +32,10 @@ export function createApp(dataDir: string = DATA_DIR): Express {
   app.set("trust proxy", 1);
   app.use(
     helmet({
-      // The proxy endpoints return third-party images with their own
-      // content-type; a strict default-src CSP would only fight the SPA's
-      // own inline bootstrap with no security benefit for a LAN-only,
-      // single-tenant app.
+      // A strict app-wide default-src CSP would only fight the SPA's own
+      // inline bootstrap. The /api/proxy routes, which relay third-party
+      // content from this origin, set their own sandboxed CSP instead (see
+      // routes/proxy.ts).
       contentSecurityPolicy: false,
     }),
   );

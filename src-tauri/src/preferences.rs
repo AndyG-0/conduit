@@ -2,10 +2,10 @@ use std::fs;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{command, AppHandle, Manager, Runtime, State};
+use tauri::{command, AppHandle, Runtime, State};
 
 use crate::json_store::{self, ReadJson};
-use crate::secrets;
+use crate::{paths, secrets};
 
 /// The OS-keychain account name for the global TMDB key — see
 /// `secrets.rs` for why this lives there instead of in this file's
@@ -55,7 +55,7 @@ pub enum Theme {
 }
 
 fn preferences_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<std::path::PathBuf> {
-    let dir = app.path().app_config_dir()?;
+    let dir = paths::config_dir(app)?;
     fs::create_dir_all(&dir)?;
     Ok(dir.join("preferences.json"))
 }

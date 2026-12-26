@@ -2,11 +2,11 @@ use std::fs;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{command, AppHandle, Manager, Runtime, State};
+use tauri::{command, AppHandle, Runtime, State};
 
 use crate::jellyfin::jellyfin_keychain_account;
 use crate::json_store::{self, ReadJson};
-use crate::secrets;
+use crate::{paths, secrets};
 
 /// A single "app" tile in the launcher grid. `id` doubles as the webview
 /// window label and the session-partition/data-directory name, so it must
@@ -276,7 +276,7 @@ pub struct Registry {
 }
 
 fn registry_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<std::path::PathBuf> {
-    let dir = app.path().app_config_dir()?;
+    let dir = paths::config_dir(app)?;
     fs::create_dir_all(&dir)?;
     Ok(dir.join("registry.json"))
 }
