@@ -622,7 +622,7 @@ dependencies = [
 name = "conduit"
 version = "0.2.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "keyring",
  "objc2-foundation",
  "regex",
