@@ -27,7 +27,7 @@ export const E2E_TILE_ID = "e2e-test-page";
  * has initialised so `browser.tauri.*` works.
  */
 export async function waitForApp(): Promise<void> {
-  await $("#grid .tile").waitForExist({ timeout: 30_000 });
+  await $("#grid .tile", { strict: false }).waitForExist({ timeout: 30_000 });
   await browser.waitUntil(() => browser.execute(() => "wdioTauri" in window), {
     timeoutMsg: "@wdio/tauri-plugin never initialised in the app",
   });

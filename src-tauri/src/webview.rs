@@ -1609,7 +1609,7 @@ mod tests {
         let matches = |u: &str| {
             let url = Url::parse(u).unwrap();
             urls.iter().any(|p| {
-                p.parse::<tauri::utils::acl::RemoteUrlPattern>()
+                p.parse::<tauri::utils::url::UrlPattern>()
                     .unwrap()
                     .test(&url)
             })
