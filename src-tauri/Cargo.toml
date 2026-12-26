@@ -17,8 +17,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+# Test-only: the native e2e suite (`e2e-native/`) builds with this to embed
+# WebdriverIO's Tauri plugins and to keep its files under `CONDUIT_E2E_DIR`
+# (see `src/paths.rs`). Never enabled for a shipped build.
+e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
+
 [dependencies]
-tauri = { version = "2", features = ["unstable"] }
+# 2.13+ because `tauri-plugin-wdio-webdriver` (the `e2e` feature) needs it.
+tauri = { version = "2.13", features = ["unstable"] }
+tauri-plugin-wdio = { version = "2", optional = true }
+tauri-plugin-wdio-webdriver = { version = "2", optional = true }
 tauri-plugin-global-shortcut = "2"
 url = "2"
 serde = { version = "1", features = ["derive"] }

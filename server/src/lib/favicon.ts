@@ -42,6 +42,36 @@ export interface FaviconResult {
 }
 
 /**
+ * Raster image types the proxy is willing to serve. The body comes from a
+ * tile's site, which Conduit doesn't control, and `/api/proxy/favicon` serves
+ * it from Conduit's own origin — so a type like `text/html` or
+ * `image/svg+xml` (which can carry script) would let that site run active
+ * content with the user's session. Anything not on this list is treated as
+ * "no favicon".
+ */
+const ALLOWED_FAVICON_TYPES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
+  "image/gif",
+  "image/jpeg",
+  "image/webp",
+]);
+
+/**
+ * Normalizes a declared content-type (dropping parameters such as
+ * `; charset=...`) and returns it if it's an allowed raster image type, or
+ * `null` otherwise. An empty type defaults to `image/x-icon`, as before:
+ * many devices serve `/favicon.ico` with no content-type at all, and the
+ * route sends `nosniff`, so the browser can only treat it as an image.
+ */
+export function allowedFaviconType(declared: string): string | null {
+  const type = (declared.split(";")[0] ?? "").trim().toLowerCase();
+  if (type === "") return "image/x-icon";
+  return ALLOWED_FAVICON_TYPES.has(type) ? type : null;
+}
+
+/**
  * Best-effort favicon fetch for tile icons, run server-side rather than
  * through the browser's own `<img>` loading pipeline — same rationale as
  * `fetch_favicon` in `src-tauri/src/favicon.rs`: `web/src/icons.ts` tries a
@@ -70,11 +100,16 @@ export async function fetchFavicon(
   try {
     const direct = new URL("/favicon.ico", base);
     const result = await safeFetch(direct.toString());
-    if (result.status >= 200 && result.status < 300 && result.body.length > 0) {
-      return {
-        contentType: result.contentType || "image/x-icon",
-        body: result.body,
-      };
+    const contentType = allowedFaviconType(result.contentType);
+    // A disallowed type (e.g. an SPA answering every path with its
+    // index.html) falls through to the page scrape below.
+    if (
+      result.status >= 200 &&
+      result.status < 300 &&
+      result.body.length > 0 &&
+      contentType
+    ) {
+      return { contentType, body: result.body };
     }
   } catch {
     // Fall through to the HTML-scraping path below.
@@ -91,19 +126,20 @@ export async function fetchFavicon(
       const match = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
       if (!match) return null;
       const [, mime, isBase64, data] = match;
+      const contentType = allowedFaviconType(mime ?? "");
+      if (!contentType) return null;
       const body = isBase64
         ? Buffer.from(data ?? "", "base64")
         : Buffer.from(decodeURIComponent(data ?? ""), "utf8");
-      return { contentType: mime || "image/x-icon", body };
+      return { contentType, body };
     }
 
     const iconUrl = new URL(href, page.finalUrl);
     const iconResult = await safeFetch(iconUrl.toString());
     if (iconResult.status < 200 || iconResult.status >= 300) return null;
-    return {
-      contentType: iconResult.contentType || "image/x-icon",
-      body: iconResult.body,
-    };
+    const contentType = allowedFaviconType(iconResult.contentType);
+    if (!contentType) return null;
+    return { contentType, body: iconResult.body };
   } catch {
     return null;
   }

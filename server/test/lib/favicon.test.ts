@@ -1,5 +1,30 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { findIconHref } from "../../src/lib/favicon.js";
+import { allowedFaviconType, findIconHref } from "../../src/lib/favicon.js";
+
+describe("allowedFaviconType", () => {
+  it.each([
+    ["image/png", "image/png"],
+    ["IMAGE/X-ICON", "image/x-icon"],
+    ["image/vnd.microsoft.icon", "image/vnd.microsoft.icon"],
+    ["image/jpeg; charset=binary", "image/jpeg"],
+    ["image/gif", "image/gif"],
+    ["image/webp", "image/webp"],
+    ["", "image/x-icon"],
+  ])("allows %j as %j", (declared, expected) => {
+    expect(allowedFaviconType(declared)).toBe(expected);
+  });
+
+  it.each([
+    "text/html",
+    "image/svg+xml",
+    "application/xhtml+xml",
+    "text/xml",
+    "application/octet-stream",
+    "text/plain",
+  ])("rejects %j", (declared) => {
+    expect(allowedFaviconType(declared)).toBeNull();
+  });
+});
 
 describe("findIconHref", () => {
   it("finds a plain rel=icon link", () => {
@@ -100,6 +125,94 @@ describe("fetchFavicon", () => {
     const { fetchFavicon } = await import("../../src/lib/favicon.js");
     const result = await fetchFavicon("https://example.com/");
     expect(result).toBeNull();
+  });
+
+  it("falls back to the page scrape when /favicon.ico answers with HTML", async () => {
+    const { safeFetch } = await import("../../src/lib/http-fetch.js");
+    vi.mocked(safeFetch)
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: Buffer.from("<script>alert(1)</script>"),
+        finalUrl: "https://example.com/favicon.ico",
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "text/html",
+        body: Buffer.from(`<link rel="icon" href="/icon.png">`),
+        finalUrl: "https://example.com/",
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "image/png",
+        body: Buffer.from("scraped-icon-bytes"),
+        finalUrl: "https://example.com/icon.png",
+      });
+
+    const { fetchFavicon } = await import("../../src/lib/favicon.js");
+    const result = await fetchFavicon("https://example.com/");
+    expect(result).toEqual({
+      contentType: "image/png",
+      body: Buffer.from("scraped-icon-bytes"),
+    });
+  });
+
+  it("returns null when the scraped icon is SVG", async () => {
+    const { safeFetch } = await import("../../src/lib/http-fetch.js");
+    vi.mocked(safeFetch)
+      .mockRejectedValueOnce(new Error("404"))
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "text/html",
+        body: Buffer.from(`<link rel="icon" href="/icon.svg">`),
+        finalUrl: "https://example.com/",
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "image/svg+xml",
+        body: Buffer.from("<svg><script>alert(1)</script></svg>"),
+        finalUrl: "https://example.com/icon.svg",
+      });
+
+    const { fetchFavicon } = await import("../../src/lib/favicon.js");
+    expect(await fetchFavicon("https://example.com/")).toBeNull();
+  });
+
+  it("returns null for a data: icon with a non-image type", async () => {
+    const { safeFetch } = await import("../../src/lib/http-fetch.js");
+    vi.mocked(safeFetch)
+      .mockRejectedValueOnce(new Error("404"))
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "text/html",
+        body: Buffer.from(
+          `<link rel="icon" href="data:text/html,%3Cscript%3Ealert(1)%3C/script%3E">`,
+        ),
+        finalUrl: "https://example.com/",
+      });
+
+    const { fetchFavicon } = await import("../../src/lib/favicon.js");
+    expect(await fetchFavicon("https://example.com/")).toBeNull();
+  });
+
+  it("accepts a base64 data: PNG icon", async () => {
+    const { safeFetch } = await import("../../src/lib/http-fetch.js");
+    vi.mocked(safeFetch)
+      .mockRejectedValueOnce(new Error("404"))
+      .mockResolvedValueOnce({
+        status: 200,
+        contentType: "text/html",
+        body: Buffer.from(
+          `<link rel="icon" href="data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}">`,
+        ),
+        finalUrl: "https://example.com/",
+      });
+
+    const { fetchFavicon } = await import("../../src/lib/favicon.js");
+    expect(await fetchFavicon("https://example.com/")).toEqual({
+      contentType: "image/png",
+      body: Buffer.from("png-bytes"),
+    });
   });
 
   it("returns null for an invalid base URL", async () => {

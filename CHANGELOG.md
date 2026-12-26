@@ -13,6 +13,14 @@ All notable changes to Conduit are documented here. Format follows
   `DEPLOYMENT.md`.
 - New optional `SESSION_COOKIE_NAME` server setting, for several Conduit
   servers on one hostname.
+- A corrupt or unreadable data file is no longer replaced with defaults.
+  `registry.json`/`preferences.json` (server and desktop app) are kept as
+  `<name>.corrupt-<timestamp>` before starting from defaults; a corrupt
+  `secrets.json` stops the server instead of resetting the passphrase (see
+  "Recovering a corrupt data file" in `DEPLOYMENT.md`). All saves now write
+  a temp file and rename it into place.
+- `PUT /api/tiles/:id` with an unknown id now answers 404 like the other
+  tile routes (it was 400), and every API error is a JSON `{ error }` body.
 
 ## [0.2.1] - 2026-10-10
 
