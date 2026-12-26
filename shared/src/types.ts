@@ -33,7 +33,9 @@ export type ThemeSetting = "light" | "dark" | "system";
 export interface Preferences {
   screensaver_enabled: boolean;
   theme: ThemeSetting;
-  /** Whether a TMDB API key is stored server-side — see `routes/preferences.ts`. */
+  /** Whether a TMDB API key is stored — server-side for the PWA (see
+   * `server/src/routes/preferences.ts`) or in the OS keychain for the native
+   * app (see `preferences::set_tmdb_api_key`). */
   tmdb_api_key_set: boolean;
 }
 
