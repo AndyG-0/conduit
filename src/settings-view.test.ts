@@ -305,6 +305,18 @@ describe("preferences", () => {
     expect(backend.autostart).toBe(false);
   });
 
+  // Windows: the plugin rejects when the registry's `Run` key doesn't exist.
+  it("still renders when launch at login can't be read", async () => {
+    // An earlier test's Settings would otherwise still be in the panel.
+    $("#settings").replaceChildren();
+    await open({
+      autostart: true,
+      failures: { "plugin:autostart|is_enabled": "os error 2" },
+    });
+    expect($("#settings-close")).not.toBeNull();
+    expect($<HTMLInputElement>("#autostart-toggle").checked).toBe(false);
+  });
+
   it("reverts launch at login when the plugin rejects", async () => {
     await open({ failures: { "plugin:autostart|enable": "denied" } });
     const toggle = $<HTMLInputElement>("#autostart-toggle");

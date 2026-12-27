@@ -262,9 +262,7 @@ pub fn navigate_active_tile_home(app: AppHandle) -> Result<(), String> {
     let Some(webview) = visible_tile_webview(&app) else {
         return Ok(());
     };
-    let url: Url = tile
-        .base_url
-        .parse()
+    let url = tile_base_url(&tile)
         .map_err(|e| format!("tile {} has an invalid base_url: {e}", tile.id))?;
     webview.navigate(url).map_err(|e| e.to_string())
 }
