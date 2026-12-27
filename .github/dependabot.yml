@@ -26,7 +26,8 @@ updates:
           - minor
           - patch
 
-  # Actions used in .github/workflows/.
+  # Actions used in .github/workflows/. Third-party actions are pinned to commit
+  # SHAs with the release as a comment; Dependabot bumps the SHA and the comment together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
