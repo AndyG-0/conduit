@@ -158,10 +158,22 @@ function formMarkup(tile?: AppTile, blockedDomains: string[] = []): string {
   `;
 }
 
+/** Whether launch at login is on; off if that can't be read. On Windows the
+ * plugin rejects when the registry's `Run` key doesn't exist yet, which
+ * mustn't keep the rest of Settings from rendering. */
+async function readAutostartEnabled(): Promise<boolean> {
+  try {
+    return await isAutostartEnabled();
+  } catch (err) {
+    console.warn("Couldn't read the launch-at-login setting:", err);
+    return false;
+  }
+}
+
 async function renderSettings(editingId: string | null = null): Promise<void> {
   const [tiles, autostartEnabled, preferences, fullscreen] = await Promise.all([
     invoke<AppTile[]>("list_apps"),
-    isAutostartEnabled(),
+    readAutostartEnabled(),
     invoke<Preferences>("get_preferences"),
     invoke<boolean>("is_fullscreen"),
   ]);

@@ -153,7 +153,6 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
     case "launch_app":
     case "enter_screensaver":
     case "exit_screensaver":
-    case "debug_log":
       return null;
     default:
       throw new Error(`unmocked command: ${cmd}`);

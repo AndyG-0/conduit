@@ -92,7 +92,7 @@ pub fn register(app: &AppHandle) -> Result<(), String> {
                             // PiP-aware: closing the "pip" window (rather than
                             // running the normal return-to-grid logic) is
                             // enough on its own — its own `CloseRequested`
-                            // handler (see `enter_pip` in webview.rs) puts the
+                            // handler (see `enter_pip_fallback` in webview/pip.rs) puts the
                             // tile back in the main window, and `unregister`
                             // still needs to run either way since these
                             // shortcuts are scoped to "a tile is showing

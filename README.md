@@ -46,7 +46,7 @@ see [`ARCHITECTURE.md`](ARCHITECTURE.md) for why.
   (`src-tauri/src/app_config.rs`), so logins/cookies don't leak between
   services. Navigation is confined to each tile's own domain (derived
   automatically from its base URL) plus a shared SSO allowlist and any
-  additional domains configured for that tile (`src-tauri/src/webview.rs`).
+  additional domains configured for that tile (`src-tauri/src/webview/policy.rs`).
 - **Navigation**: arrow-key spatial focus movement, Enter to launch,
   Cmd+Enter to toggle fullscreen, and a global shortcut back to the grid
   from inside a tile. Gamepad D-pad/left-stick navigation reuses the same

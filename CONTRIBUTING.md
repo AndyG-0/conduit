@@ -115,7 +115,7 @@ test`.
   introducing a framework for a single feature.
 - Pure logic that can be unit tested without the DOM or a running Tauri app
   (e.g. `src/spatial-nav.ts`, domain-confinement checks in
-  `src-tauri/src/webview.rs`) should be — see the existing tests for the
+  `src-tauri/src/webview/policy.rs`) should be — see the existing tests for the
   pattern.
 - Adding a new seeded streaming service: add it to `default_seed()` in
   `src-tauri/src/app_config.rs`, and if you have a legitimately-licensed
