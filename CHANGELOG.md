@@ -4,6 +4,11 @@ All notable changes to Conduit are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses
 [Semantic Versioning](https://semver.org/).
 
+Releases after 0.2.1 have their notes on the
+[GitHub Releases](https://github.com/AndyG-0/conduit/releases) page,
+generated from the merged PRs (see "Releasing" in `CONTRIBUTING.md`); this
+file is no longer updated by the release script.
+
 ## [Unreleased]
 
 - The self-hosted PWA's Docker image now runs as the unprivileged `node`

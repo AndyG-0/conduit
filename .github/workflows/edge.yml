@@ -1,0 +1,98 @@
+# Edge channel: the `release` item in claude-queue's STANDARDS.md (template edge-release.yml).
+#
+# Every push to main runs the unit tests, then builds the self-hosted PWA server image (Dockerfile: server/ serving
+# web/) and pushes ghcr.io/<owner>/conduit:edge and :sha-<12 hex of the commit>, and last moves the git tag `edge`
+# to the commit. `test` and `stable` are never built here: .github/workflows/promote.yml promotes the
+# `:sha-<commit>` image and the commit tagged `edge` without rebuilding the image (scripts/release.sh).
+#
+# The image is linux/amd64 only (the server). The desktop app has no edge build: promote.yml builds the macOS and
+# Windows installers from the promoted commit. Rust checks run in ci.yml (macOS and Windows) on every PR.
+#
+# Kept to claude-queue's workflow checks: `packages: write` and `contents: write` are the only writes, only on push
+# to main; third-party actions are pinned to commit SHAs; the token is passed through `env`, never on a command line.
+name: Edge release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-release
+  cancel-in-progress: true # a newer merge replaces an edge build still in progress
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The frontend half of scripts/ci.sh (all workspaces: root, shared, server, web).
+      - name: Unit tests
+        run: |
+          pnpm format:check
+          pnpm lint
+          pnpm typecheck
+          pnpm build
+          pnpm test
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: conduit # ghcr.io/<owner>/conduit
+            context: .
+            dockerfile: Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          image="${IMAGE,,}"
+          docker buildx build --push --platform linux/amd64 \
+            --file "$DOCKERFILE" \
+            --tag "$image:edge" --tag "$image:sha-${GITHUB_SHA::12}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            "$CONTEXT"
+
+  tag-edge:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # move the `edge` tag
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move the edge tag
+        run: |
+          git tag -f edge "$GITHUB_SHA"
+          git push --force origin refs/tags/edge

@@ -146,8 +146,12 @@ Set these via a `.env` file next to `docker-compose.yml` (see
 | `HTTPS_PORT` | `443` | Host port forwarded to Caddy's HTTPS listener (TCP and UDP/QUIC) |
 | `CONDUIT_VERSION` | `latest` | Image tag to pull for the `server` service, e.g. `0.1.2` to pin a release |
 
-Images are published to `ghcr.io/andyg-0/conduit` on each tagged release,
-for `linux/amd64` and `linux/arm64`. The package needs to be set to public
+Images are published to `ghcr.io/andyg-0/conduit` for `linux/amd64`:
+`:edge` (and `:sha-<commit>`) on every merge to `main`, `:test` and
+`:<version>-rc.N` when it is promoted to test, and `:stable`, `:<version>`
+and `:latest` when it is promoted to stable (see "Releasing" in
+`CONTRIBUTING.md`). Releases up to 0.2.1 also have `linux/arm64` images;
+later ones don't. The package needs to be set to public
 in GitHub's package settings before `docker compose pull` will work
 without authenticating to GHCR.
 

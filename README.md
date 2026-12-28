@@ -95,17 +95,20 @@ suite, and code conventions.
 
 ## Releasing
 
-Tagged releases are built and published automatically
-(`.github/workflows/release.yml`): a `v*` tag push builds an ad-hoc-signed
-macOS `.app`/`.dmg` and unsigned Windows installers (`.msi` and an NSIS
-`-setup.exe`), and publishes them together as one GitHub Release, with the
-matching [`CHANGELOG.md`](CHANGELOG.md) section as the release notes.
-Neither platform is really signed yet (no Apple Developer ID or Windows
-code-signing certificate), so macOS Gatekeeper blocks the app on first
-launch and Windows SmartScreen may warn about the installer. The release
-notes explain both workarounds. The same workflow can be run by hand from
-the Actions tab to build installers from a branch without publishing. See [`CONTRIBUTING.md`](CONTRIBUTING.md)
-for how a release is cut.
+Conduit ships through three channels. Every merge to `main` is `edge`
+(`.github/workflows/edge.yml` tests it, pushes the PWA server image
+`ghcr.io/andyg-0/conduit:edge` and moves the `edge` git tag). The
+**Promote** workflow (`.github/workflows/promote.yml`, running
+`scripts/release.sh`) promotes edge to `test` (a `vX.Y.Z-rc.N`
+pre-release) and test to `stable` (a `vX.Y.Z` release): it retags the image
+edge built, builds an ad-hoc-signed macOS `.app`/`.dmg` and unsigned Windows
+installers (`.msi` and an NSIS `-setup.exe`) from the promoted commit, and
+attaches them to the GitHub Release, whose notes GitHub generates from the
+merged PRs. Neither platform is really signed yet (no Apple Developer ID or
+Windows code-signing certificate), so macOS Gatekeeper blocks the app on
+first launch and Windows SmartScreen may warn about the installer. The
+release notes explain both workarounds. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for how to promote.
 
 ## Repository layout
 

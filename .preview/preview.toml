@@ -19,6 +19,11 @@ e2e_timeout_s = 300
 
 login = "Demo data only. Passphrase: conduit-demo"
 
+# Images the edge workflow (.github/workflows/edge.yml) pushes as :edge and :sha-<commit>; scripts/release.sh
+# retags them for test and stable.
+[edge]
+server = "ghcr.io/andyg-0/conduit"
+
 [expose.server]
 port = 8080
 health_path = "/api/health"

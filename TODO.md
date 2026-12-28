@@ -66,7 +66,7 @@ in `tauri.conf.json` again.
 3. Store the private key and its password as GitHub Actions secrets
    (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
 4. Set `bundle.createUpdaterArtifacts: true` and pass the secrets as env vars
-   in `release.yml`'s build step so `latest.json` and the `.sig` files are
+   in `promote.yml`'s build steps so `latest.json` and the `.sig` files are
    uploaded with each release.
 5. Add a capability entry (`updater:default`) and a "check for updates"
    control in the UI.
@@ -87,7 +87,7 @@ WebView2) is feasible now and worth evaluating next.
 
 Cutting the actual first tagged release is still a deliberate manual step
 for whenever the maintainer decides it's ready — see `CONTRIBUTING.md` for
-the exact steps (`scripts/release.sh`).
+the exact steps (the Promote workflow, `scripts/release.sh`).
 
 ## PWA (browser + self-hosted backend)
 

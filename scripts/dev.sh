@@ -4,7 +4,7 @@
 # terminal while the app is running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# Ad-hoc sign (matches release.yml) so local builds don't fall back to a real
+# Ad-hoc sign (matches promote.yml) so local builds don't fall back to a real
 # Developer ID cert in the login keychain, which would prompt for the
 # keychain password on every single build.
 #
