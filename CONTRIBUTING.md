@@ -124,27 +124,34 @@ test`.
   [`NOTICE.md`](NOTICE.md). Don't add a logo you can't attribute — the
   monogram fallback exists for exactly this case.
 
-## Cutting a release
+## Releasing
 
-```sh
-./scripts/release.sh patch   # or: minor | major
-```
+Releases move through three channels, each a git tag:
 
-Runs the full `scripts/ci.sh` suite, bumps the version everywhere it needs
-to stay in sync (`package.json`, `src-tauri/Cargo.toml`,
-`src-tauri/tauri.conf.json`), updates `CHANGELOG.md`, then
-commits/tags/pushes behind two separate confirmation gates (one before the
-local commit/tag, one immediately before the push, since pushing the tag
-is what triggers `.github/workflows/release.yml`). That workflow builds
-macOS and Windows in parallel and publishes one GitHub Release once both
-succeed. If either build fails, nothing is published, so fix it and re-push
-the tag.
+- **edge**: every push to `main`. `.github/workflows/edge.yml` runs the
+  frontend checks and unit tests, pushes the PWA server image as
+  `ghcr.io/andyg-0/conduit:edge` and `:sha-<12 hex of the commit>`
+  (`linux/amd64`), then moves the `edge` tag to the commit.
+- **test**: Actions > Promote > Run workflow with `channel: test` (or
+  `gh workflow run promote.yml -f channel=test`). Makes a `vX.Y.Z-rc.N`
+  GitHub pre-release of the commit tagged `edge`.
+- **stable**: the same with `channel: stable`. Makes the `vX.Y.Z` release
+  of the commit tagged `test`.
 
-To check both installers before tagging, run the Release workflow by hand
-(Actions > Release > Run workflow) on your branch. It builds and uploads
-both platforms' bundles as workflow artifacts and skips publishing.
+Promotion (`.github/workflows/promote.yml`, running `scripts/release.sh`)
+never rebuilds the image: it retags edge's `:sha-` image `:<channel>` and
+`:<version>` (stable also `:latest`). It does build the macOS and Windows
+installers from the promoted commit, stamped with the release's version
+(`pnpm tauri build --config`), and attaches them to the release. The version
+files (`package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`)
+are no longer bumped.
 
-Cut releases from macOS, or from Git Bash on Windows (the script is bash).
+The version comes from the labels of the PRs merged since the last
+`vX.Y.Z`: `breaking` is a major bump, `feature` or `enhancement` a minor
+bump, anything else a patch; the workflow's `version` input overrides it.
+The same labels sort the generated release notes (`.github/release.yml`),
+so label every PR. `scripts/release.sh <test|stable> --dry-run` shows what
+a promotion would do, using your own `gh` login.
 
 ## Scope
 
