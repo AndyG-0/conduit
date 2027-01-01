@@ -14,7 +14,7 @@
     "@conduit/shared": "workspace:*",
     "cookie-parser": "^1.4.7",
     "express": "^5.1.0",
-    "helmet": "^8.1.0"
+    "helmet": "^9.0.0"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.9",
