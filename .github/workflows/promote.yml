@@ -2,8 +2,8 @@
 #
 # Promotes what edge already built to `test` or `stable` with scripts/release.sh: a vX.Y.Z (or vX.Y.Z-rc.N) GitHub
 # release with notes generated from the merged PRs (.github/release.yml), the channel's git tag moved, and the
-# PWA server image retagged `:<channel>` and `:<version>` (stable also `:latest`) from its `:sha-<commit>` edge
-# build, without a rebuild.
+# PWA server image retagged `:<channel>` and `:vX.Y.Z` (or `:vX.Y.Z-rc.N`, stable also `:latest`) from its
+# `:sha-<commit>` edge build, without a rebuild.
 #
 # Conduit's release also carries the desktop app: `plan` works out the commit and version (a dry run of
 # scripts/release.sh), `build-macos` and `build-windows` build the installers from that commit stamped with that

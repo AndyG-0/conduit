@@ -140,7 +140,8 @@ Releases move through three channels, each a git tag:
 
 Promotion (`.github/workflows/promote.yml`, running `scripts/release.sh`)
 never rebuilds the image: it retags edge's `:sha-` image `:<channel>` and
-`:<version>` (stable also `:latest`). It does build the macOS and Windows
+`:vX.Y.Z` (or `:vX.Y.Z-rc.N`, the same name as the git tag; stable also
+`:latest`). It does build the macOS and Windows
 installers from the promoted commit, stamped with the release's version
 (`pnpm tauri build --config`), and attaches them to the release. The version
 files (`package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`)
