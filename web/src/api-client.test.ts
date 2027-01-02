@@ -173,14 +173,34 @@ describe("errors", () => {
 });
 
 describe("401 handling", () => {
-  it("fires the unauthenticated event and throws ApiError(401)", async () => {
+  it("fires the unauthenticated event and surfaces the server error", async () => {
     fetchMock.mockResolvedValue(jsonResponse(401, { error: "expired" }));
 
     await expect(tilesApi.list()).rejects.toMatchObject({
       status: 401,
-      message: "unauthenticated",
+      message: "expired",
     });
     expect(unauthenticated).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to unauthenticated when a 401 has no JSON string error", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, {}));
+    await expect(tilesApi.list()).rejects.toMatchObject({
+      status: 401,
+      message: "unauthenticated",
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response("<html>denied</html>", {
+        status: 401,
+        statusText: "Unauthorized",
+      }),
+    );
+    await expect(tilesApi.list()).rejects.toMatchObject({
+      status: 401,
+      message: "unauthenticated",
+    });
+    expect(unauthenticated).toHaveBeenCalledTimes(2);
   });
 
   it("fires it for setup and logout too", async () => {
@@ -191,13 +211,14 @@ describe("401 handling", () => {
     expect(unauthenticated).toHaveBeenCalledTimes(2);
   });
 
-  it("does not fire it for the login call's own 401", async () => {
+  it("does not fire it for the login call's own 401 and keeps the error message", async () => {
     fetchMock.mockResolvedValue(
-      jsonResponse(401, { error: "Incorrect passphrase" }),
+      jsonResponse(401, { error: "incorrect passphrase" }),
     );
 
     await expect(authApi.login("wrong-pass")).rejects.toMatchObject({
       status: 401,
+      message: "incorrect passphrase",
     });
     expect(unauthenticated).not.toHaveBeenCalled();
     expect(lastCall().path).toBe("/api/auth/login");
