@@ -39,20 +39,17 @@ async function request<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  if (res.status === 401) {
-    if (!suppressUnauthenticatedEvent) {
-      window.dispatchEvent(new CustomEvent(UNAUTHENTICATED_EVENT));
-    }
-    throw new ApiError(401, "unauthenticated");
+  if (res.status === 401 && !suppressUnauthenticatedEvent) {
+    window.dispatchEvent(new CustomEvent(UNAUTHENTICATED_EVENT));
   }
 
   if (!res.ok) {
-    let message = res.statusText;
+    let message = res.status === 401 ? "unauthenticated" : res.statusText;
     try {
       const data = await res.json();
       if (typeof data?.error === "string") message = data.error;
     } catch {
-      // Body wasn't JSON — fall back to statusText.
+      // Body wasn't JSON — fall back to the default message above.
     }
     throw new ApiError(res.status, message);
   }
