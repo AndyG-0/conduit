@@ -276,13 +276,23 @@ describe("renderGrid and banner", () => {
 
   it("escapes tile names in the grid and delete confirmation", async () => {
     tiles.list.mockResolvedValue([
-      tile("x", { name: "<img src=x onerror=1>" }),
+      tile("x", { name: '"><img src=x onerror=1>' }),
     ]);
     await main.renderGrid();
+    const payload = '"><img src=x onerror=1>';
 
     const name = $("#grid .tile .tile-name");
-    expect(name.textContent).toBe("<img src=x onerror=1>");
+    expect(name.textContent).toBe(payload);
     expect(name.querySelector("img")).toBeNull();
+
+    const badge = $("#grid .tile .tile-delete-badge");
+    expect(badge.getAttribute("aria-label")).toBe(`Remove ${payload}`);
+    expect(badge.querySelector("img")).toBeNull();
+
+    const confirm = $("#grid .tile .tile-delete-confirm");
+    expect(confirm.textContent).toContain(`Remove ${payload}?`);
+    expect(confirm.querySelector("img")).toBeNull();
+    expect($("#grid .tile").querySelectorAll("img[onerror]")).toHaveLength(0);
   });
 
   it("shows Settings and Help banner content with fallback art when focused", () => {
